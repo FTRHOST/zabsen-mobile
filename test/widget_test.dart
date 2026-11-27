@@ -38,9 +38,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Informasi Profil'), findsOneWidget);
+    expect(find.text('Informasi Akun'), findsOneWidget);
     expect(find.text('Budi Pagi'), findsOneWidget);
-    expect(find.text('Ubah Password'), findsOneWidget);
+    expect(find.text('Keamanan Password'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

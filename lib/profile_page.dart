@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_session.dart';
+import 'face_capture_dialog.dart';
 import 'session_actions.dart';
 
 typedef _DataMap = Map<String, dynamic>;
@@ -39,6 +42,10 @@ class ProfilePage extends StatefulWidget {
 }
 
 class ProfilePageState extends State<ProfilePage> {
+  static const Color primaryColor = Color(0xFF500808);
+  static const Color borderColor = Color(0xFFE8E8E8);
+  static const Color hintColor = Color(0xFF939090);
+
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _newPasswordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
@@ -50,6 +57,7 @@ class ProfilePageState extends State<ProfilePage> {
   bool _obscureNewPassword = true;
   bool _obscureConfirmPassword = true;
   bool _isSavingPassword = false;
+  bool _isFaceScanDialogOpen = false;
 
   SupabaseClient get _supabase => Supabase.instance.client;
 
@@ -121,8 +129,7 @@ class ProfilePageState extends State<ProfilePage> {
 
       await _showMessageDialog(
         title: 'Berhasil',
-        message:
-            'Password berhasil diubah. Silakan login ulang dengan password baru Anda.',
+        message: 'Password berhasil diubah. Silakan login ulang dengan password baru Anda.',
       );
 
       if (!mounted) return;
@@ -224,6 +231,77 @@ class ProfilePageState extends State<ProfilePage> {
     return text.isEmpty ? fallback : text;
   }
 
+  bool get _hasFaceData {
+    final faceDescriptor = _user?['face_descriptor']?.toString() ?? '';
+    final fotoWajah = _user?['foto_wajah']?.toString() ?? '';
+    return faceDescriptor.isNotEmpty || fotoWajah.isNotEmpty;
+  }
+
+  /// Membuka dialog face scan (kamera + face-api.js) untuk mendaftarkan atau
+  /// memperbarui data wajah pengguna.
+  Future<void> _startFaceScan() async {
+    if (_isFaceScanDialogOpen) return;
+    setState(() => _isFaceScanDialogOpen = true);
+
+    final result = await showFaceCaptureDialog(
+      context,
+      mode: FaceCaptureMode.register,
+      tipeAbsen: 'Pendaftaran Wajah',
+    );
+
+    if (mounted) {
+      setState(() => _isFaceScanDialogOpen = false);
+    }
+
+    if (result == null) return;
+
+    final userId = _user?['id'];
+    final int? userIdInt = userId is int
+        ? userId
+        : int.tryParse(userId?.toString() ?? '');
+    if (userIdInt == null) return;
+
+    try {
+      final supabase = Supabase.instance.client;
+      await supabase
+          .from('users')
+          .update({
+            'face_descriptor': result.descriptorJson,
+            'foto_wajah': result.photoDataUrl,
+          })
+          .eq('id', userIdInt);
+
+      final fresh = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', userIdInt)
+          .maybeSingle();
+
+      if (mounted && fresh != null) {
+        setState(() => _user = Map<String, dynamic>.from(fresh));
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Wajah berhasil didaftarkan!'),
+            backgroundColor: Color(0xFF2E7D32),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Gagal menyimpan data wajah: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menyimpan data wajah: $e'),
+            backgroundColor: Colors.red.shade800,
+          ),
+        );
+      }
+    }
+  }
+
   Widget _buildHeroGlassAction({
     required String label,
     required IconData icon,
@@ -282,11 +360,7 @@ class ProfilePageState extends State<ProfilePage> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      _kMaroonDeep,
-                      _kBurgundy,
-                      _kTerracotta,
-                    ],
+                    colors: [_kMaroonDeep, _kBurgundy, _kTerracotta],
                     stops: [0.0, 0.55, 1.0],
                   ),
                   borderRadius: BorderRadius.vertical(
@@ -362,7 +436,8 @@ class ProfilePageState extends State<ProfilePage> {
                               _buildHeroGlassAction(
                                 label: 'Logout',
                                 icon: Icons.logout_rounded,
-                                onTap: widget.onLogout ??
+                                onTap:
+                                    widget.onLogout ??
                                     () => logoutToLogin(context),
                               ),
                             ],
@@ -441,6 +516,8 @@ class ProfilePageState extends State<ProfilePage> {
                       _buildDetailCard(),
                       const SizedBox(height: 22),
                       _buildPasswordSection(),
+                      const SizedBox(height: 22),
+                      _buildFaceCard(),
                     ],
                   ],
                 ),
@@ -483,19 +560,7 @@ class ProfilePageState extends State<ProfilePage> {
               color: const Color(0xFFFCE4E6).withValues(alpha: 0.7),
               shape: BoxShape.circle,
             ),
-            child: ClipOval(
-              child: Image.asset(
-                'assets/images/profil.png',
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(
-                    Icons.person_rounded,
-                    color: _kBurgundy,
-                    size: 30,
-                  );
-                },
-              ),
-            ),
+            child: ClipOval(child: _buildAvatar()),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -555,6 +620,110 @@ class ProfilePageState extends State<ProfilePage> {
                   ],
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAvatar() {
+    final fotoWajah = _user?['foto_wajah']?.toString() ?? '';
+    final hasFoto = fotoWajah.isNotEmpty;
+    final bytes = hasFoto
+        ? base64Decode(
+            fotoWajah.contains(',') ? fotoWajah.split(',').last : fotoWajah,
+          )
+        : null;
+
+    return hasFoto && bytes != null
+        ? Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) =>
+                const Icon(Icons.person_rounded, color: _kBurgundy, size: 30),
+          )
+        : Image.asset(
+            'assets/images/profil.png',
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) =>
+                const Icon(Icons.person_rounded, color: _kBurgundy, size: 30),
+          );
+  }
+
+  Widget _buildFaceCard() {
+    final hasFace = _hasFaceData;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20.0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Face Recognition',
+            style: TextStyle(
+              fontFamily: _primaryFont,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              fontVariations: [FontVariation('wght', 700)],
+              color: _kTextPrimary,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            hasFace
+                ? 'Wajah terdaftar. Anda dapat melakukan absen wajah.'
+                : 'Wajah belum terdaftar. Lakukan face scan sebelum absen.',
+            style: const TextStyle(
+              fontFamily: _secondaryFont,
+              fontSize: 13,
+              color: _kTextMuted,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 46,
+            child: ElevatedButton(
+              onPressed: _isFaceScanDialogOpen ? null : _startFaceScan,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _kBurgundy,
+                foregroundColor: Colors.white,
+                elevation: 3,
+                shadowColor: _kBurgundy.withValues(alpha: 0.4),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+              child: _isFaceScanDialogOpen
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Buka Face Scan',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
             ),
           ),
         ],
@@ -723,8 +892,9 @@ class ProfilePageState extends State<ProfilePage> {
                   fontWeight: FontWeight.w700,
                   fontVariations: const [FontVariation('wght', 700)],
                   color: _kTextPrimary,
-                  fontFeatures:
-                      tabular ? const [FontFeature.tabularFigures()] : null,
+                  fontFeatures: tabular
+                      ? const [FontFeature.tabularFigures()]
+                      : null,
                 ),
               ),
             ],
@@ -824,14 +994,12 @@ class ProfilePageState extends State<ProfilePage> {
                                 const Color(0xFF5A1212).withValues(alpha: 0.55),
                                 const Color(0xFF2B0606).withValues(alpha: 0.55),
                               ]
-                            : const [
-                                Color(0xFF5A1212),
-                                Color(0xFF2B0606),
-                              ],
+                            : const [Color(0xFF5A1212), Color(0xFF2B0606)],
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF3A0A0A).withValues(alpha: 0.28),
+                          color: const Color(0xFF3A0A0A)
+                              .withValues(alpha: 0.28),
                           blurRadius: 14,
                           offset: const Offset(0, 5),
                         ),

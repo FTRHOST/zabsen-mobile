@@ -10,6 +10,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
+import 'auth_session.dart';
+import 'face_capture_dialog.dart';
 import 'izin_page.dart';
 import 'kalender_page.dart';
 import 'profile_page.dart';
@@ -27,6 +29,9 @@ class _AbsenPageState extends State<AbsenPage> {
   static const String _primaryFont = 'Google Sans Flex';
   static const String _secondaryFont = 'Inter';
 
+  /// Nama bucket Supabase untuk foto selfie absen wajah.
+  static const String _absensiBucket = 'absensi-bucket';
+
   int _currentNavIndex = 0;
   late Timer _timer;
   DateTime _currentTime = DateTime.now();
@@ -36,6 +41,11 @@ class _AbsenPageState extends State<AbsenPage> {
   String _userName = 'Pengguna';
   String _userCabang = 'Pusat';
   String _userRole = 'Karyawan';
+
+  /// Descriptor wajah (128 dimensi, JSON string) dari kolom
+  /// `users.face_descriptor`. Wajib ada sebelum absen wajah.
+  String? _faceDescriptor;
+  bool _isFaceDialogOpen = false;
 
   // Key untuk memuat ulang halaman profil saat tab Profil dibuka
   final GlobalKey<ProfilePageState> _profileKey = GlobalKey<ProfilePageState>();
@@ -171,7 +181,10 @@ class _AbsenPageState extends State<AbsenPage> {
             GestureDetector(
               onTap: () => Navigator.of(ctx).pop(),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   gradient: const LinearGradient(
@@ -362,12 +375,14 @@ class _AbsenPageState extends State<AbsenPage> {
     // 2. Ambil data kantor dari Supabase API
     try {
       final supabase = Supabase.instance.client;
-      final List<dynamic> dataKantor =
-          await supabase.from('kantor').select('*');
+      final List<dynamic> dataKantor = await supabase
+          .from('kantor')
+          .select('*');
 
       if (dataKantor.isNotEmpty && mounted) {
-        _listKantor =
-            dataKantor.map((e) => Map<String, dynamic>.from(e)).toList();
+        _listKantor = dataKantor
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
 
         // Cari kantor cabang yang ditugaskan ke user
         final assigned = _listKantor.firstWhere(
@@ -421,8 +436,9 @@ class _AbsenPageState extends State<AbsenPage> {
 
       if (mounted) {
         setState(() {
-          _riwayatHariIni =
-              rows.map((e) => Map<String, dynamic>.from(e)).toList();
+          _riwayatHariIni = rows
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           _isLoadingRiwayat = false;
         });
       }
@@ -533,7 +549,10 @@ class _AbsenPageState extends State<AbsenPage> {
   }
 
   /// Menyimpan rekaman absensi ke tabel absensi di Supabase
-  Future<void> _simpanAbsensi(String tipe) async {
+  Future<void> _simpanAbsensi(
+    String tipe, {
+    FaceCaptureResult? faceResult,
+  }) async {
     if (_userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -588,7 +607,10 @@ class _AbsenPageState extends State<AbsenPage> {
                 logoutToLogin(context, askConfirmation: false);
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   gradient: const LinearGradient(
@@ -629,6 +651,27 @@ class _AbsenPageState extends State<AbsenPage> {
       final timeStr =
           '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
 
+      // 1. Unggah foto selfie ke bucket `absensi-bucket`.
+      String? fotoUrl;
+      if (faceResult != null) {
+        final bytes = base64Decode(faceResult.photoBase64);
+        final fileName =
+            'selfie-${_userId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+        await Supabase.instance.client.storage
+            .from(_absensiBucket)
+            .uploadBinary(
+              fileName,
+              bytes,
+              fileOptions: const FileOptions(contentType: 'image/jpeg'),
+            );
+
+        fotoUrl = Supabase.instance.client.storage
+            .from(_absensiBucket)
+            .getPublicUrl(fileName);
+      }
+
+      // 2. Simpan transaksi absensi beserta foto & status wajah.
       await Supabase.instance.client.from('absensi').insert([
         {
           'user_id': _userId,
@@ -638,14 +681,21 @@ class _AbsenPageState extends State<AbsenPage> {
           'lokasi': 'Jarak: $_distanceToOffice m dari $_namaKantor',
           'status': 'Hadir',
           'keterangan_waktu': 'Tepat Waktu',
+          'foto': ?fotoUrl,
+          if (faceResult != null) 'status_wajah': faceResult.statusWajah,
         },
       ]);
 
       if (mounted) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(); // Tutup loading dialog
+        final statusWajah = faceResult?.statusWajah;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Presensi $tipe berhasil dicatat!'),
+            content: Text(
+              statusWajah == null
+                  ? 'Presensi $tipe berhasil dicatat!'
+                  : 'Presensi $tipe berhasil. Status wajah: $statusWajah',
+            ),
             backgroundColor: const Color(0xFF2E7D32),
           ),
         );
@@ -661,6 +711,166 @@ class _AbsenPageState extends State<AbsenPage> {
           ),
         );
       }
+    }
+  }
+
+  /// Membaca descriptor wajah dari tabel `users`.
+  Future<void> _loadFaceProfile() async {
+    if (_userId == null) return;
+
+    try {
+      final row = await Supabase.instance.client
+          .from('users')
+          .select('face_descriptor')
+          .eq('id', _userId!)
+          .maybeSingle();
+
+      if (row != null && mounted) {
+        final descriptor = row['face_descriptor']?.toString();
+        if (descriptor != null && descriptor.isNotEmpty) {
+          setState(() => _faceDescriptor = descriptor);
+        }
+      }
+    } catch (e) {
+      debugPrint('Gagal memuat face_descriptor: $e');
+    }
+  }
+
+  /// Membuka popup absen wajah (kamera + face-api.js).
+  Future<void> _startFaceAbsen(String tipe) async {
+    if (_isFaceDialogOpen) return;
+    _isFaceDialogOpen = true;
+
+    try {
+      // Muat descriptor wajah dari tabel `users` sebelum memproses absen.
+      await _loadFaceProfile();
+
+      if (_faceDescriptor == null || _faceDescriptor!.isEmpty) {
+        final shouldRegister = await _showFaceRegistrationPrompt();
+        if (shouldRegister != true) return;
+
+        if (!mounted) return;
+        final registered = await _registerFace();
+        if (!registered) return;
+      }
+
+      if (!mounted) return;
+
+      final result = await showFaceCaptureDialog(
+        context,
+        mode: FaceCaptureMode.absen,
+        tipeAbsen: tipe,
+        registeredDescriptor: _faceDescriptor,
+      );
+
+      if (result == null || !mounted) return;
+      await _simpanAbsensi(tipe, faceResult: result);
+    } finally {
+      _isFaceDialogOpen = false;
+    }
+  }
+
+  Future<bool?> _showFaceRegistrationPrompt() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.face_retouching_natural, color: Color(0xFF4A1010)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Wajah Wajib Terdaftar!',
+                style: TextStyle(fontSize: 18),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Anda belum mendaftarkan data wajah (Face Recognition). '
+          'Pendaftaran wajah wajib dilakukan terlebih dahulu sebelum '
+          'melakukan absensi.',
+          style: TextStyle(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Nanti'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF500808),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Daftar Wajah Sekarang'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Mendaftarkan wajah pengguna ke kolom `users.face_descriptor` dan
+  /// `users.foto_wajah` (format data URL, sama dengan web referensi).
+  Future<bool> _registerFace() async {
+    if (_userId == null) return false;
+
+    final result = await showFaceCaptureDialog(
+      context,
+      mode: FaceCaptureMode.register,
+      tipeAbsen: 'Pendaftaran Wajah',
+    );
+
+    if (result == null || result.descriptorJson == null) return false;
+
+    try {
+      final supabase = Supabase.instance.client;
+      await supabase
+          .from('users')
+          .update({
+            'face_descriptor': result.descriptorJson,
+            'foto_wajah': result.photoDataUrl,
+          })
+          .eq('id', _userId!);
+
+      if (mounted) {
+        setState(() => _faceDescriptor = result.descriptorJson);
+      }
+
+      try {
+        final fresh = await supabase
+            .from('users')
+            .select('*')
+            .eq('id', _userId!)
+            .maybeSingle();
+        if (fresh != null) {
+          await AuthSession.saveUser(Map<String, dynamic>.from(fresh));
+        }
+      } catch (e) {
+        debugPrint('Gagal memperbarui cache user setelah daftar wajah: $e');
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Wajah berhasil didaftarkan!'),
+            backgroundColor: Color(0xFF2E7D32),
+          ),
+        );
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Gagal menyimpan data wajah: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menyimpan data wajah: $e'),
+            backgroundColor: Colors.red.shade800,
+          ),
+        );
+      }
+      return false;
     }
   }
 
@@ -724,7 +934,10 @@ class _AbsenPageState extends State<AbsenPage> {
             GestureDetector(
               onTap: () => Navigator.of(ctx).pop(),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   gradient: const LinearGradient(
@@ -748,6 +961,81 @@ class _AbsenPageState extends State<AbsenPage> {
         ),
       );
     }
+  }
+
+  /// Memeriksa apakah absen hari ini sudah masuk (Masuk/Izin Masuk/Istirahat
+  /// Masuk) — sama logika `sudahMasuk` pada web referensi.
+  bool get _sudahMasukAbsenHariIni {
+    return _riwayatHariIni.any((a) {
+      final tipe = a['tipe_absen']?.toString().toLowerCase() ?? '';
+      return (tipe.contains('masuk') || tipe == 'masuk') &&
+          !tipe.contains('izin masuk') &&
+          !tipe.contains('istirahat masuk');
+    });
+  }
+
+  /// Memeriksa apakah absen hari ini sudah pulang (Pulang/Checkout).
+  bool get _sudahPulangAbsenHariIni {
+    return _riwayatHariIni.any((a) {
+      final tipe = a['tipe_absen']?.toString().toLowerCase() ?? '';
+      return tipe.contains('pulang') || tipe.contains('checkout');
+    });
+  }
+
+  /// Sedang dalam masa istirahat? (Keluar > Masuk).
+  bool get _sedangIstirahat {
+    final tipeHariIni = _riwayatHariIni
+        .map((a) => a['tipe_absen']?.toString().toLowerCase() ?? '')
+        .toList();
+    final countIstirahatKeluar = tipeHariIni
+        .where((t) => t.contains('istirahat keluar'))
+        .length;
+    final countIstirahatMasuk = tipeHariIni
+        .where((t) => t.contains('istirahat masuk'))
+        .length;
+    return countIstirahatKeluar > countIstirahatMasuk;
+  }
+
+  /// Sedang dalam masa izin keluar? (Keluar > Masuk).
+  bool get _sedangIzin {
+    final tipeHariIni = _riwayatHariIni
+        .map((a) => a['tipe_absen']?.toString().toLowerCase() ?? '')
+        .toList();
+    final countIzinKeluar = tipeHariIni
+        .where((t) => t.contains('izin keluar'))
+        .length;
+    final countIzinMasuk = tipeHariIni
+        .where((t) => t.contains('izin masuk'))
+        .length;
+    return countIzinKeluar > countIzinMasuk;
+  }
+
+  /// Menentukan shift pulang mana yang sesuai dengan shift masuk hari ini.
+  String _getTipePulangAktif() {
+    final tipeHariIni = _riwayatHariIni
+        .map((a) => a['tipe_absen']?.toString().toLowerCase() ?? '')
+        .toList();
+
+    final hasMasukPagi = tipeHariIni.any(
+      (t) => t.contains('masuk pagi') || t.contains('pagi'),
+    );
+    final hasMasukSiang = tipeHariIni.any(
+      (t) => t.contains('masuk siang') || t.contains('siang'),
+    );
+    final hasMasukMalam = tipeHariIni.any(
+      (t) => t.contains('masuk malam') || t.contains('malam'),
+    );
+
+    if (hasMasukPagi && !hasMasukSiang && !hasMasukMalam) {
+      return 'Absen Pulang Pagi';
+    }
+    if (hasMasukSiang && !hasMasukPagi && !hasMasukMalam) {
+      return 'Absen Pulang Siang';
+    }
+    if (hasMasukMalam && !hasMasukPagi && !hasMasukSiang) {
+      return 'Absen Pulang Malam';
+    }
+    return 'Absen Pulang / Checkout';
   }
 
   /// Bottom Sheet pemilihan jenis absensi
@@ -791,49 +1079,79 @@ class _AbsenPageState extends State<AbsenPage> {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
-                _buildTipeAbsenTile(
-                  icon: Icons.login_rounded,
-                  color: Colors.green,
-                  title: 'Absen Masuk',
-                  subtitle: 'Catat jam kehadiran masuk kerja',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _simpanAbsensi('Masuk');
-                  },
-                ),
-                const SizedBox(height: 10),
-                _buildTipeAbsenTile(
-                  icon: Icons.coffee_rounded,
-                  color: Colors.amber.shade700,
-                  title: 'Istirahat',
-                  subtitle: 'Mulai atau kembali dari istirahat',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _simpanAbsensi('Istirahat');
-                  },
-                ),
-                const SizedBox(height: 10),
-                _buildTipeAbsenTile(
-                  icon: Icons.directions_walk_rounded,
-                  color: Colors.blue.shade700,
-                  title: 'Izin Keluar',
-                  subtitle: 'Keperluan dinas atau izin sementara',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _simpanAbsensi('Izin');
-                  },
-                ),
-                const SizedBox(height: 10),
-                _buildTipeAbsenTile(
-                  icon: Icons.logout_rounded,
-                  color: Colors.red.shade700,
-                  title: 'Absen Pulang / Checkout',
-                  subtitle: 'Selesaikan jam kerja hari ini',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _simpanAbsensi('Pulang');
-                  },
-                ),
+                if (_sudahPulangAbsenHariIni) ...[
+                  const SizedBox(height: 8),
+                  _buildTipeAbsenTile(
+                    icon: Icons.check_circle_rounded,
+                    color: Colors.green,
+                    title: 'Absensi Selesai',
+                    subtitle: 'Absen masuk dan pulang hari ini sudah tercatat.',
+                    onTap: () {},
+                  ),
+                ] else if (!_sudahMasukAbsenHariIni) ...[
+                  // Logika sesuai web: sebelum absen masuk, hanya absen masuk
+                  // yang boleh dilakukan.
+                  _buildTipeAbsenTile(
+                    icon: Icons.login_rounded,
+                    color: Colors.green,
+                    title: 'Absen Masuk',
+                    subtitle: 'Wajib absen masuk sebelum absen lainnya',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _startFaceAbsen('Absen Masuk');
+                    },
+                  ),
+                ] else ...[
+                  _buildTipeAbsenTile(
+                    icon: Icons.login_rounded,
+                    color: Colors.green,
+                    title: 'Absen Masuk',
+                    subtitle: 'Selesai',
+                    enabled: false,
+                    onTap: () {},
+                  ),
+                  if (!_sedangIstirahat)
+                    _buildTipeAbsenTile(
+                      icon: Icons.coffee_rounded,
+                      color: Colors.amber.shade700,
+                      title: _sedangIstirahat
+                          ? 'Istirahat Masuk (Kembali)'
+                          : 'Istirahat',
+                      subtitle: 'Mulai atau kembali dari istirahat',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _startFaceAbsen(
+                          _sedangIstirahat ? 'Istirahat Masuk' : 'Istirahat',
+                        );
+                      },
+                    ),
+                  if (!_sedangIstirahat && !_sedangIzin)
+                    _buildTipeAbsenTile(
+                      icon: Icons.directions_walk_rounded,
+                      color: Colors.blue.shade700,
+                      title: _sedangIzin
+                          ? 'Izin Masuk (Kembali)'
+                          : 'Izin Keluar',
+                      subtitle: 'Keperluan dinas atau izin sementara',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _startFaceAbsen(
+                          _sedangIzin ? 'Izin Masuk' : 'Izin Keluar',
+                        );
+                      },
+                    ),
+                  if (!_sedangIstirahat && !_sedangIzin)
+                    _buildTipeAbsenTile(
+                      icon: Icons.logout_rounded,
+                      color: Colors.red.shade700,
+                      title: 'Absen Pulang / Checkout',
+                      subtitle: 'Selesaikan jam kerja hari ini',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _startFaceAbsen(_getTipePulangAktif());
+                      },
+                    ),
+                ],
               ],
             ),
           ),
@@ -848,9 +1166,11 @@ class _AbsenPageState extends State<AbsenPage> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    bool enabled = true,
   }) {
     return InkWell(
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
+
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -988,36 +1308,36 @@ class _AbsenPageState extends State<AbsenPage> {
                       children: [
                         const Text(
                           'ZIEDA ABSEN',
-                        style: TextStyle(
-                          fontFamily: _primaryFont,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: 1.4,
-                        ),
-                      ),
-
-                      // Tombol Admin & Logout
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_isAdmin) ...[
-                            _buildHeroGlassAction(
-                              label: 'Admin',
-                              icon: Icons.admin_panel_settings_outlined,
-                              onTap: _openAdminPanel,
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          _buildHeroGlassAction(
-                            label: 'Logout',
-                            icon: Icons.logout_rounded,
-                            onTap: () => logoutToLogin(context),
+                          style: TextStyle(
+                            fontFamily: _primaryFont,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            letterSpacing: 1.4,
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+
+                        // Tombol Admin & Logout
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_isAdmin) ...[
+                              _buildHeroGlassAction(
+                                label: 'Admin',
+                                icon: Icons.admin_panel_settings_outlined,
+                                onTap: _openAdminPanel,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            _buildHeroGlassAction(
+                              label: 'Logout',
+                              icon: Icons.logout_rounded,
+                              onTap: () => logoutToLogin(context),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
 
                   const SizedBox(height: 18),
@@ -1077,7 +1397,8 @@ class _AbsenPageState extends State<AbsenPage> {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF2D0707).withValues(alpha: 0.09),
+                          color: const Color(0xFF2D0707)
+                              .withValues(alpha: 0.09),
                           blurRadius: 24,
                           offset: const Offset(0, 10),
                         ),
@@ -1166,16 +1487,16 @@ class _AbsenPageState extends State<AbsenPage> {
                                   color: _userPosition == null
                                       ? Colors.grey.shade100
                                       : (_isInsideRadius
-                                          ? const Color(0xFFE8F5E9)
-                                          : const Color(0xFFFFEBEE)),
+                                            ? const Color(0xFFE8F5E9)
+                                            : const Color(0xFFFFEBEE)),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
                                   _userPosition == null
                                       ? 'Mencari GPS...'
                                       : (_isInsideRadius
-                                          ? 'Dalam Radius'
-                                          : 'Di Luar Radius'),
+                                            ? 'Dalam Radius'
+                                            : 'Di Luar Radius'),
                                   style: TextStyle(
                                     fontFamily: _primaryFont,
                                     fontSize: 10.5,
@@ -1183,8 +1504,8 @@ class _AbsenPageState extends State<AbsenPage> {
                                     color: _userPosition == null
                                         ? Colors.grey.shade700
                                         : (_isInsideRadius
-                                            ? const Color(0xFF2E7D32)
-                                            : const Color(0xFFC62828)),
+                                              ? const Color(0xFF2E7D32)
+                                              : const Color(0xFFC62828)),
                                   ),
                                 ),
                               ),
@@ -1241,7 +1562,9 @@ class _AbsenPageState extends State<AbsenPage> {
                       GestureDetector(
                         onTap: _getCurrentLocation,
                         child: Text(
-                          _isLoadingLocation ? 'Memperbarui...' : 'Perbarui GPS',
+                          _isLoadingLocation
+                              ? 'Memperbarui...'
+                              : 'Perbarui GPS',
                           style: const TextStyle(
                             fontFamily: _primaryFont,
                             fontSize: 12.5,
@@ -1285,28 +1608,20 @@ class _AbsenPageState extends State<AbsenPage> {
                             : FlutterMap(
                                 mapController: _mapController,
                                 options: MapOptions(
-                                  initialCenter: LatLng(
-                                    _latKantor,
-                                    _lonKantor,
-                                  ),
+                                  initialCenter: LatLng(_latKantor, _lonKantor),
                                   initialZoom: 16.5,
                                   minZoom: 12,
                                   maxZoom: 19,
                                 ),
                                 children: [
                                   TileLayer(
-                                    urlTemplate:
-                                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                    userAgentPackageName:
-                                        'com.example.zabsen',
+                                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                    userAgentPackageName: 'com.example.zabsen',
                                   ),
                                   CircleLayer(
                                     circles: [
                                       CircleMarker(
-                                        point: LatLng(
-                                          _latKantor,
-                                          _lonKantor,
-                                        ),
+                                        point: LatLng(_latKantor, _lonKantor),
                                         radius: _radiusMaksimal.toDouble(),
                                         useRadiusInMeter: true,
                                         color: Colors.green.withValues(
@@ -1342,10 +1657,7 @@ class _AbsenPageState extends State<AbsenPage> {
                                   MarkerLayer(
                                     markers: [
                                       Marker(
-                                        point: LatLng(
-                                          _latKantor,
-                                          _lonKantor,
-                                        ),
+                                        point: LatLng(_latKantor, _lonKantor),
                                         width: 100,
                                         height: 55,
                                         child: Column(
@@ -1353,9 +1665,9 @@ class _AbsenPageState extends State<AbsenPage> {
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                horizontal: 6,
-                                                vertical: 2,
-                                              ),
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: Colors.white,
                                                 borderRadius:
@@ -1400,9 +1712,9 @@ class _AbsenPageState extends State<AbsenPage> {
                                               Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 2,
-                                                ),
+                                                      horizontal: 6,
+                                                      vertical: 2,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: Colors.blue.shade700,
                                                   borderRadius:
@@ -1425,8 +1737,7 @@ class _AbsenPageState extends State<AbsenPage> {
                                                 ),
                                               ),
                                               const Icon(
-                                                Icons
-                                                    .person_pin_circle_rounded,
+                                                Icons.person_pin_circle_rounded,
                                                 color: Colors.blueAccent,
                                                 size: 28,
                                               ),
@@ -1486,15 +1797,12 @@ class _AbsenPageState extends State<AbsenPage> {
                         gradient: const LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFF5A1212),
-                            Color(0xFF2B0606),
-                          ],
+                          colors: [Color(0xFF5A1212), Color(0xFF2B0606)],
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color:
-                                const Color(0xFF3A0A0A).withValues(alpha: 0.32),
+                            color: const Color(0xFF3A0A0A)
+                                .withValues(alpha: 0.32),
                             blurRadius: 16,
                             offset: const Offset(0, 6),
                           ),
@@ -1598,165 +1906,163 @@ class _AbsenPageState extends State<AbsenPage> {
                             ),
                           )
                         : _riwayatHariIni.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 18.0,
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 18.0,
+                              ),
+                              child: Column(
+                                children: const [
+                                  Icon(
+                                    Icons.event_available_outlined,
+                                    size: 38,
+                                    color: Color(0xFFB8B0AD),
                                   ),
-                                  child: Column(
-                                    children: const [
-                                      Icon(
-                                        Icons.event_available_outlined,
-                                        size: 38,
-                                        color: Color(0xFFB8B0AD),
-                                      ),
-                                      SizedBox(height: 8),
-                                      Text(
-                                        'Belum ada riwayat absensi hari ini',
-                                        style: TextStyle(
-                                          fontFamily: _secondaryFont,
-                                          fontSize: 13,
-                                          color: Color(0xFF757575),
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
+                                  SizedBox(height: 8),
+                                  Text(
+                                    'Belum ada riwayat absensi hari ini',
+                                    style: TextStyle(
+                                      fontFamily: _secondaryFont,
+                                      fontSize: 13,
+                                      color: Color(0xFF757575),
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
-                                ),
-                              )
-                            : ListView.separated(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: _riwayatHariIni.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(height: 14),
-                                itemBuilder: (context, index) {
-                                  final item = _riwayatHariIni[index];
-                                  final tipe =
-                                      item['tipe_absen']?.toString() ?? 'Absen';
-                                  final waktu =
-                                      item['waktu']?.toString() ?? '-';
-                                  final status =
-                                      item['status']?.toString() ?? 'Hadir';
-                                  final lokasi =
-                                      item['lokasi']?.toString() ?? '';
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: _riwayatHariIni.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 14),
+                            itemBuilder: (context, index) {
+                              final item = _riwayatHariIni[index];
+                              final tipe =
+                                  item['tipe_absen']?.toString() ?? 'Absen';
+                              final waktu = item['waktu']?.toString() ?? '-';
+                              final status =
+                                  item['status']?.toString() ?? 'Hadir';
+                              final lokasi = item['lokasi']?.toString() ?? '';
 
-                                  final isPulang =
-                                      tipe.toLowerCase().contains('pulang') ||
-                                          tipe
-                                              .toLowerCase()
-                                              .contains('checkout');
-                                  final isIstirahat =
-                                      tipe.toLowerCase().contains('istirahat');
+                              final isPulang =
+                                  tipe.toLowerCase().contains('pulang') ||
+                                  tipe.toLowerCase().contains('checkout');
+                              final isIstirahat = tipe.toLowerCase().contains(
+                                'istirahat',
+                              );
 
-                                  Color iconBg = Colors.green.shade50;
-                                  Color iconColor = Colors.green.shade700;
-                                  IconData iconData = Icons.login_rounded;
+                              Color iconBg = Colors.green.shade50;
+                              Color iconColor = Colors.green.shade700;
+                              IconData iconData = Icons.login_rounded;
 
-                                  if (isPulang) {
-                                    iconBg = Colors.red.shade50;
-                                    iconColor = Colors.red.shade700;
-                                    iconData = Icons.logout_rounded;
-                                  } else if (isIstirahat) {
-                                    iconBg = Colors.amber.shade50;
-                                    iconColor = Colors.amber.shade800;
-                                    iconData = Icons.coffee_rounded;
-                                  }
+                              if (isPulang) {
+                                iconBg = Colors.red.shade50;
+                                iconColor = Colors.red.shade700;
+                                iconData = Icons.logout_rounded;
+                              } else if (isIstirahat) {
+                                iconBg = Colors.amber.shade50;
+                                iconColor = Colors.amber.shade800;
+                                iconData = Icons.coffee_rounded;
+                              }
 
-                                  return Row(
-                                    children: [
-                                      Container(
-                                        width: 42,
-                                        height: 42,
-                                        decoration: BoxDecoration(
-                                          color: iconBg,
-                                          borderRadius:
-                                              BorderRadius.circular(14),
+                              return Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: iconBg,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(
+                                      iconData,
+                                      color: iconColor,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          tipe,
+                                          style: const TextStyle(
+                                            fontFamily: _primaryFont,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF1E1E1E),
+                                          ),
                                         ),
-                                        child: Icon(
-                                          iconData,
-                                          color: iconColor,
-                                          size: 20,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              tipe,
-                                              style: const TextStyle(
-                                                fontFamily: _primaryFont,
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w700,
-                                                color: Color(0xFF1E1E1E),
-                                              ),
+                                        if (lokasi.isNotEmpty)
+                                          Text(
+                                            lokasi,
+                                            style: const TextStyle(
+                                              fontFamily: _secondaryFont,
+                                              fontSize: 11,
+                                              color: Color(0xFF888888),
                                             ),
-                                            if (lokasi.isNotEmpty)
-                                              Text(
-                                                lokasi,
-                                                style: const TextStyle(
-                                                  fontFamily: _secondaryFont,
-                                                  fontSize: 11,
-                                                  color: Color(0xFF888888),
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        waktu,
+                                        style: const TextStyle(
+                                          fontFamily: _primaryFont,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF230505),
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
                                           ],
                                         ),
                                       ),
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: [
-                                          Text(
-                                            waktu,
-                                            style: const TextStyle(
-                                              fontFamily: _primaryFont,
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: Color(0xFF230505),
-                                              fontFeatures: [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
+                                      const SizedBox(height: 3),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              status.toLowerCase() ==
+                                                  'terlambat'
+                                              ? Colors.amber.shade100
+                                              : Colors.green.shade100,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
                                           ),
-                                          const SizedBox(height: 3),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: status.toLowerCase() ==
-                                                      'terlambat'
-                                                  ? Colors.amber.shade100
-                                                  : Colors.green.shade100,
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              status,
-                                              style: TextStyle(
-                                                fontFamily: _primaryFont,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: status.toLowerCase() ==
-                                                        'terlambat'
-                                                    ? Colors.amber.shade900
-                                                    : Colors.green.shade800,
-                                              ),
-                                            ),
+                                        ),
+                                        child: Text(
+                                          status,
+                                          style: TextStyle(
+                                            fontFamily: _primaryFont,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color:
+                                                status.toLowerCase() ==
+                                                    'terlambat'
+                                                ? Colors.amber.shade900
+                                                : Colors.green.shade800,
                                           ),
-                                        ],
+                                        ),
                                       ),
                                     ],
-                                  );
-                                },
-                              ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                   ),
                 ],
               ),
@@ -1779,7 +2085,7 @@ class _AbsenPageState extends State<AbsenPage> {
       body: Column(
         children: [
           // Header standar hanya ditampilkan untuk tab selain Absen (Izin, Kalender, Profil)
-          
+
           Expanded(
             child: IndexedStack(
               index: _currentNavIndex,
