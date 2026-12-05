@@ -1,0 +1,282 @@
+\chapter{PENGUJIAN, EVALUASI, DAN REKOMENDASI}
+\label{ch:evaluasi}
+
+Bab ini menyajikan cara Z-Absen diperiksa, hasil telaah terhadap alur utama,
+serta keterbatasan yang ditemukan. Pengujian tidak hanya bertujuan membuktikan
+bahwa tampilan dapat dibuka, tetapi juga memastikan aturan data berjalan sesuai
+rancangan. Karena itu, pemeriksaan dilakukan pada tiga lapisan: kode aplikasi,
+skema basis data, dan dokumen teknis pendukung.
+
+\section{Metode dan Lingkup Pengujian}
+
+Pengujian dalam laporan ini menggunakan pendekatan berikut:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Telaah kode (\textit{static review}).} Setiap fitur ditelusuri
+        pada berkas sumbernya, mulai dari widget Flutter, fungsi JavaScript
+        dashboard, hingga Edge Function dan skrip penggajian. Tujuannya adalah
+        memastikan klaim fitur memiliki jalur eksekusi yang nyata.
+  \item \textbf{Telaah skema dan migrasi.} Struktur tabel, kunci asing, tipe
+        kolom, RPC, dan kebijakan RLS dibaca dari
+        \texttt{db/01\_starter\_schema.sql} serta folder
+        \texttt{supabase/migrations/}.
+  \item \textbf{Pembangunan aplikasi.} Proyek Flutter dibangun dalam mode
+        \textit{release} untuk web guna memastikan tidak ada kesalahan
+        kompilasi. Build web bukan pengganti uji perangkat, tetapi cukup untuk
+        memeriksa integrasi pustaka dan sintaks.
+  \item \textbf{Penelusuran alur dokumen.} Alur pada
+        \texttt{docs/USER\_FLOW\_MOBILE.md}, proposal, PRD ekspor, dan PRD form
+        gaji dibandingkan dengan implementasi untuk menemukan selisih.
+\end{enumerate}
+
+Pengujian perangkat fisik (GPS di lapangan, kamera depan, dan kualitas jaringan
+seluler) tidak diklaim sebagai hasil uji lapangan dalam laporan ini. Kolom hasil
+pada tabel di bawah membedakan status \textbf{sesuai kode}, \textbf{catatan},
+dan \textbf{perlu uji perangkat}. Dengan cara ini, pembaca dapat mengetahui
+mana yang sudah dipastikan dari sumber dan mana yang masih memerlukan pengujian
+operasional.
+
+\section{Skenario Pengujian Mobile}
+
+{\small
+\begin{longtable}{@{}L{0.8cm} L{4.0cm} L{4.2cm} L{5.1cm}@{}}
+\caption{Skenario pengujian pada aplikasi mobile}
+\label{tab:uji-mobile}\\
+\toprule
+\textbf{No} & \textbf{Skenario} & \textbf{Harapan} & \textbf{Hasil telaah} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\small\itshape Tabel~\ref{tab:uji-mobile} (lanjutan)}\\
+\toprule
+\textbf{No} & \textbf{Skenario} & \textbf{Harapan} & \textbf{Hasil telaah} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+M1 & Login dengan nama dan kata sandi benar & Profil ditemukan, sesi Auth dibuat, masuk ke halaman Absen & Sesuai kode (\texttt{login\_page.dart}, RPC \texttt{link\_my\_account}) \\
+M2 & Login dengan kata sandi salah & Pesan gagal, tidak ada sesi baru & Sesuai kode \\
+M3 & Membuka aplikasi dengan sesi tersimpan & Profil dipulihkan, langsung ke Absen & Sesuai kode; cache dipakai bila jaringan bermasalah \\
+M4 & Absen di dalam radius kantor & Tombol membuka pilihan tipe absen & Sesuai kode (\path{Geolocator.distanceBetween}) \\
+M5 & Absen di luar radius & Dialog \textbf{Di Luar Jangkauan} dengan jarak dan radius & Sesuai kode \\
+M6 & GPS nonaktif atau izin ditolak & Pesan kesalahan, absensi tidak dilanjutkan & Sesuai kode \\
+M7 & Belum punya \texttt{face\_descriptor} & Diminta mendaftarkan wajah lebih dahulu & Sesuai kode \\
+M8 & Wajah cocok (jarak $\le 0{,}55$) & Status \texttt{Sesuai (Sama)}, foto terunggah & Sesuai kode \\
+M9 & Wajah berbeda (jarak $> 0{,}55$) & Status \texttt{Dicurigai (Tidak Sama)} & Sesuai kode, tetapi absensi tetap disimpan \\
+M10 & Memilih tipe absen berurutan & Masuk, istirahat/izin keluar, lalu pulang & Sebagian: tombol kembali dari istirahat/izin tidak muncul \\
+M11 & Mengajukan cuti dengan tanggal terbalik & Ditolak dengan pesan validasi & Sesuai kode \\
+M12 & Durasi cuti melebihi sisa kuota & Ditolak sebelum data disimpan & Sesuai kode \\
+M13 & Pengajuan bentrok dengan cuti disetujui/menunggu & Ditolak dengan pesan bentrok & Sesuai kode \\
+M14 & Membatalkan pengajuan berstatus Menunggu & Data dihapus, daftar dimuat ulang & Sesuai kode \\
+M15 & Membatalkan pengajuan Disetujui & Tombol batal tidak tersedia & Sesuai kode \\
+M16 & Kalender bulanan & Ringkasan hadir/telat/cuti dan detail tanggal & Sesuai kode; kategori telat bergantung data \\
+M17 & Ubah kata sandi & Kata sandi Auth dan tabel diperbarui, pengguna logout & Sesuai kode \\
+M18 & Daftar ulang wajah & Descriptor dan foto baru tersimpan & Sesuai kode, perlu uji kamera perangkat \\
+\end{longtable}}
+
+\section{Skenario Pengujian Dashboard Web}
+
+{\small
+\begin{longtable}{@{}L{0.8cm} L{4.0cm} L{4.2cm} L{5.1cm}@{}}
+\caption{Skenario pengujian pada dashboard web}
+\label{tab:uji-web}\\
+\toprule
+\textbf{No} & \textbf{Skenario} & \textbf{Harapan} & \textbf{Hasil telaah} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\small\itshape Tabel~\ref{tab:uji-web} (lanjutan)}\\
+\toprule
+\textbf{No} & \textbf{Skenario} & \textbf{Harapan} & \textbf{Hasil telaah} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+W1 & Login Super Admin & Masuk dashboard, seluruh cabang terlihat & Sesuai kode, sesi divalidasi ulang ke database \\
+W2 & Login HR & Hanya data cabang sendiri yang tampil & Sesuai kode (filter \texttt{cabang}) \\
+W3 & Login Karyawan ke panel admin & Ditolak dan diarahkan keluar & Sesuai kode \\
+W4 & Dashboard harian & Kartu hadir, cuti, belum absen, dan tren 7 hari & Sesuai kode \\
+W5 & Menambah kantor dengan peta dan radius & Data tersimpan dan dipakai validasi mobile & Sesuai kode \\
+W6 & Menghapus kantor & Data terhapus setelah konfirmasi & Sesuai kode \\
+W7 & Menambah karyawan dan peran & Akun tersimpan, peran HR tidak dapat menaikkan peran & Sesuai kode \\
+W8 & Reset wajah dan kata sandi & Kolom terkait dikosongkan/diperbarui & Sesuai kode \\
+W9 & Rekap absensi per tanggal & Jumlah hadir, tidak absen, cuti/izin muncul & Sesuai kode \\
+W10 & Detail absensi & Jam, tipe, status, foto, dan lokasi tampil & Sesuai kode \\
+W11 & Ekspor Excel matriks & Berkas \texttt{rekap\_absen.xlsx} terunduh & Sesuai kode; fallback CSV bila pustaka gagal \\
+W12 & Ekspor dengan media & ZIP berisi Excel dan foto & Sesuai kode \\
+W13 & Cetak form gaji mingguan & Layout cetak 7 hari dengan rekap jam & Sesuai kode \\
+W14 & Pengaturan aplikasi & Nama, logo, pengumuman, toggle tersimpan & Sesuai kode; mobile membaca \texttt{app\_settings} \\
+W15 & Backup modular dan restore & Berkas terunduh dan dapat dipulihkan & Sesuai kode; perlu uji dengan data besar \\
+W16 & Notifikasi Telegram & Pesan diterima grup & Bergantung pada secret dan Edge Function yang aktif \\
+W17 & Otomasi payroll & PDF rekap dibuat dan dikirim & Sesuai skrip; perlu uji workflow di repositori \\
+\end{longtable}}
+
+\section{Hasil Pembangunan dan Kompatibilitas}
+
+Pembangunan \texttt{flutter build web --release} berhasil tanpa kesalahan
+kompilasi. Keberhasilan ini menunjukkan bahwa dependensi Dart, impor, dan
+konfigurasi aset dapat disatukan. Namun, hasil build web tidak membuktikan
+perilaku kamera dan GPS, karena kedua fitur tersebut bergantung pada
+\texttt{WebView} dan izin perangkat nyata. Tabel~\ref{tab:kompatibilitas}
+merangkum status yang dapat dinyatakan.
+
+\begin{table}[H]
+\centering
+\caption{Status pembangunan dan kompatibilitas platform}
+\label{tab:kompatibilitas}
+\small
+\begin{tabularx}{\textwidth}{@{}L{4.2cm} L{3.0cm} Y@{}}
+\toprule
+\textbf{Target} & \textbf{Status} & \textbf{Keterangan} \\
+\midrule
+Build web (release) & Berhasil & Dipakai untuk memeriksa kompilasi dan integrasi pustaka \\
+Android & Perlu uji perangkat & Kamera, GPS, dan izin memerlukan pengujian langsung \\
+iOS & Perlu uji perangkat & Perilaku \texttt{WebView} dan izin berbeda dari Android \\
+Dashboard web statis & Siap & Dapat dijalankan melalui server statis atau hosting \\
+Supabase & Aktif & Skema, migrasi, dan Edge Function tersedia di repositori \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Temuan dan Keterbatasan}
+
+Telaah kode menemukan sejumlah keterbatasan yang perlu diketahui sebelum
+aplikasi dipakai secara luas. Temuan berikut tidak dimaksudkan untuk menutupi
+keberhasilan implementasi, melainkan menjadi dasar perbaikan yang terukur.
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
+  \item \textbf{Tombol kembali dari istirahat/izin tidak muncul.}
+        Pada \texttt{\_showPilihTipeAbsenSheet()}, pilihan istirahat dibungkus
+        kondisi \texttt{if (!\_sedangIstirahat)}, sedangkan judul
+        \texttt{Istirahat Masuk} hanya dipilih ketika \texttt{\_sedangIstirahat}
+        bernilai benar. Akibatnya pengguna yang sedang istirahat atau izin keluar
+        tidak melihat tombol untuk kembali. Perlu dipastikan apakah ini bug
+        logika atau alur yang memang diinginkan.
+  \item \textbf{Status absensi selalu \texttt{Hadir} dan \texttt{Tepat Waktu}.}
+        Aplikasi mobile belum membandingkan jam absen dengan
+        \texttt{master\_tipe\_absen.batas\_terlambat}. Kolom
+        \texttt{menit\_terlambat} dan \texttt{menit\_lembur} juga tidak diisi
+        dari mobile. Kalender sudah memiliki kategori terlambat, sehingga data
+        dari mobile belum memenuhi kategori tersebut.
+  \item \textbf{Hasil pengenalan wajah tidak memblokir absensi.}
+        Status \texttt{Dicurigai (Tidak Sama)} atau
+        \texttt{Wajah Tidak Terdeteksi} tetap disimpan sebagai transaksi.
+        Fitur ini berfungsi sebagai penanda untuk ditinjau, bukan pencegah
+        titip absen secara otomatis.
+  \item \textbf{Kata sandi disimpan dalam bentuk teks biasa.}
+        Login mobile dan web sama-sama mencocokkan kolom
+        \texttt{users.password} secara langsung. Ini warisan desain web
+        referensi dan perlu dimigrasikan ke Supabase Auth atau hash.
+  \item \textbf{Akun bawaan \texttt{Super Admin}/\texttt{admin123}.}
+        Skema menyisipkan akun default bila belum ada akun Super Admin.
+        Kredensial ini wajib diganti segera setelah instalasi.
+  \item \textbf{Tombol Admin belum aktif secara default.}
+        \texttt{kAdminPanelUrl} pada \texttt{lib/app\_config.dart} masih kosong,
+        sehingga tombol Admin hanya menampilkan dialog informasi. Setelah URL
+        dashboard diisi, tombol akan membuka panel web.
+  \item \textbf{Waktu absensi memakai jam perangkat.}
+        \texttt{DateTime.now()} dipakai untuk tanggal dan waktu, sementara label
+        antarmuka menyebut WIB. Perangkat dengan zona waktu salah dapat mencatat
+        waktu yang keliru. Web lama memakai \texttt{timeapi.io}, tetapi mobile
+        belum menerapkan validasi waktu server.
+  \item \textbf{Tidak ada antrean offline.}
+        Absensi memerlukan koneksi ke Supabase dan Storage. Di lokasi dengan
+        sinyal lemah, pengguna tidak dapat mencatat kehadiran. Antrean lokal dan
+        sinkronisasi ulang dapat menjadi peningkatan berikutnya.
+  \item \textbf{Model wajah dimuat dari CDN.}
+        \texttt{face-api.js} dan modelnya diambil dari jaringan. Bila model
+        belum ter-cache, verifikasi wajah gagal saat koneksi buruk. Model dapat
+        disimpan sebagai aset lokal agar lebih tahan gangguan jaringan.
+  \item \textbf{Kebijakan RLS longgar.}
+        Skema starter memberi kebijakan \texttt{Allow all} pada sebagian besar
+        tabel, sedangkan dokumentasi menyebut RLS ketat. Pembatasan saat ini
+        bertumpu pada logika aplikasi. Hal ini perlu diselaraskan sebelum
+        produksi.
+\end{enumerate}
+
+\section{Ketidaksesuaian Dokumen dengan Implementasi}
+
+Beberapa berkas dokumentasi tidak sepenuhnya sama dengan kode yang berjalan.
+Tabel~\ref{tab:selisih} mencatat selisih tersebut agar tidak menimbulkan
+kesalahpahaman saat presentasi atau serah terima.
+
+\begin{table}[H]
+\centering
+\caption{Ketidaksesuaian dokumen dan implementasi}
+\label{tab:selisih}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.2cm} L{4.6cm} Y@{}}
+\toprule
+\textbf{Aspek} & \textbf{Klaim dokumen} & \textbf{Kenyataan pada kode} \\
+\midrule
+Keamanan RLS &
+\texttt{DOKUMENTASI\_IT.md} menyebut RLS ketat dengan
+\texttt{auth.role() = 'authenticated'} &
+Skema starter memakai kebijakan \texttt{Allow all} pada banyak tabel \\
+Validasi waktu &
+Dokumen web menyebut \texttt{timeapi.io} untuk mencegah manipulasi jam &
+Hanya \texttt{index.html} lama yang memakai \texttt{timeapi.io}; mobile memakai \texttt{DateTime.now()} \\
+Pustaka wajah &
+Proposal menyebut \textit{face.js} &
+Implementasi memakai \texttt{face-api.js} dengan model tiny detector, landmark, dan recognition \\
+Jumlah tabel &
+Dokumen teknis menyebut enam tabel utama &
+Skema dan migrasi memiliki sembilan tabel, termasuk \texttt{master\_tipe\_absen}, \texttt{master\_jenis\_cuti}, dan \texttt{jadwal\_gajian} \\
+Ekspor data &
+Proposal menyebut CSV &
+Dashboard menghasilkan Excel matriks dan fallback CSV \\
+Konfigurasi mobile &
+Dokumen menekankan konfigurasi environment &
+Mobile menginisialisasi Supabase langsung di \texttt{main.dart} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Rekomendasi Pengembangan}
+
+Rekomendasi disusun berdasarkan prioritas risiko dan dampak operasional.
+Prioritas 1 berarti perlu diselesaikan sebelum produksi, prioritas 2 berarti
+penting untuk kualitas data, dan prioritas 3 berarti peningkatan pengalaman
+pengguna.
+
+\begin{table}[H]
+\centering
+\caption{Rekomendasi pengembangan Z-Absen}
+\label{tab:rekomendasi}
+\small
+\begin{tabularx}{\textwidth}{@{}L{1.3cm} L{4.6cm} Y@{}}
+\toprule
+\textbf{Prio.} & \textbf{Rekomendasi} & \textbf{Alasan dan manfaat} \\
+\midrule
+1 & Ganti kata sandi default dan migrasikan ke hash Supabase Auth &
+Menutup risiko akun terbuka dan penyimpanan kata sandi teks biasa \\
+1 & Perketat kebijakan RLS per peran dan cabang &
+Melindungi data meskipun klien dipanggil di luar antarmuka aplikasi \\
+1 & Tetapkan keputusan bisnis untuk wajah tidak cocok &
+Menentukan apakah absensi diblokir, ditandai, atau diizinkan dengan catatan \\
+2 & Hitung keterlambatan dan lembur dari master tipe absen &
+Mengisi \texttt{menit\_terlambat} dan \texttt{menit\_lembur} agar rekap gaji akurat \\
+2 & Gunakan waktu server atau API waktu tepercaya &
+Mencegah manipulasi jam perangkat dan perbedaan zona waktu \\
+2 & Tambahkan antrean offline untuk absensi &
+Menjaga pencatatan saat sinyal lemah di lokasi kerja \\
+2 & Perbaiki tombol kembali istirahat/izin &
+Menyelesaikan kebuntuan alur absensi harian \\
+3 & Simpan model \texttt{face-api.js} sebagai aset lokal &
+Mengurangi ketergantungan CDN dan mempercepat verifikasi wajah \\
+3 & Isi \texttt{kAdminPanelUrl} dan satukan konfigurasi lingkungan &
+Memudahkan akses panel admin dan perpindahan lingkungan \\
+3 & Perluas pengujian perangkat dan uji beban ekspor &
+Memastikan perilaku kamera, GPS, serta ekspor data besar stabil \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Ringkasan Evaluasi}
+
+Secara fungsional, Z-Absen telah mewujudkan ide utama proposal: presensi
+berbasis lokasi dan wajah, pengajuan cuti dinamis, kalender kehadiran, dashboard
+HRD, ekspor rekap, cetak form gaji, notifikasi Telegram, dan otomasi payroll.
+Rantai data dari mobile hingga laporan dapat ditelusuri pada kode dan skema.
+Keterbatasan yang tersisa bukan kegagalan konsep, melainkan hal-hal yang perlu
+diputuskan atau diperketat sebelum sistem dipakai dalam skala penuh. Dengan
+perbaikan pada keamanan, perhitungan waktu, dan ketahanan jaringan, Z-Absen
+dapat menjadi sistem kehadiran yang lebih matang dan dapat diaudit.

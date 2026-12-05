@@ -1,0 +1,329 @@
+% =====================================================================
+%  LAPORAN HASIL PENGEMBANGAN APLIKASI (UAS)
+%  Z-Absen / Zieda Absen
+%  Mata Kuliah: Pemrograman Mobile
+%
+%  PETUNJUK SINGKAT:
+%  1. Simpan seluruh tangkapan layar ke folder `figures/` dengan nama
+%     yang sudah tertulis pada kotak placeholder di dokumen ini.
+%  2. Setelah gambar tersedia, placeholder akan otomatis berganti
+%     menjadi gambar saat dokumen dikompilasi ulang.
+%  3. Kompilasi: latexmk -pdf laporan-uas-zabsen.tex
+%     (jalankan dua kali agar daftar isi dan daftar gambar rapi).
+%
+%  Daftar gambar yang dibutuhkan ada di `figures/README.md`.
+% =====================================================================
+
+\documentclass[12pt,a4paper,oneside]{report}
+
+% ---------- Bahasa & font ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}                  % Palatino: nyaman untuk laporan
+\usepackage[scaled=0.90]{helvet}       % Sans-serif untuk judul
+\usepackage{microtype}
+
+% ---------- Tata letak ----------
+\usepackage[
+  a4paper,
+  top=3cm, bottom=3cm,
+  left=3cm, right=2.5cm,
+  headheight=25pt
+]{geometry}
+\usepackage{setspace}
+\setstretch{1.15}
+\setlength{\emergencystretch}{8em}
+\usepackage{ragged2e}
+
+% ---------- Gambar, warna, tabel ----------
+\usepackage{graphicx}
+\graphicspath{{figures/}{../../assets/images/}}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{multicol}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+
+% ---------- Judul, daftar isi, header/footer ----------
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% ---------- Warna tema Z-Absen ----------
+\definecolor{brand}{HTML}{500808}
+\definecolor{brandmid}{HTML}{8F382B}
+\definecolor{brandsoft}{HTML}{F7EFEC}
+\definecolor{gold}{HTML}{B08D3C}
+\definecolor{ink}{HTML}{1E1E1E}
+\definecolor{muted}{HTML}{666666}
+\definecolor{ok}{HTML}{2E7D32}
+\definecolor{warn}{HTML}{B3261E}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=brand,
+  urlcolor=brandmid,
+  citecolor=brand,
+  pdftitle={Laporan Hasil Pengembangan Aplikasi Z-Absen},
+  pdfauthor={Azis Khoirul Setiawan; Muhammad Fathir Al Faruq; Nazala Abdila},
+  pdfsubject={Laporan UAS Pemrograman Mobile},
+  pdfkeywords={Z-Absen, absensi, GPS, face recognition, Flutter, Supabase, HRD}
+}
+
+% ---------- Format judul bab/subbab ----------
+\renewcommand{\chaptername}{BAB}
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\bfseries\color{brand}}
+  {\filright\Large\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {0.6em}
+  {\Huge\filright}
+\titlespacing*{\chapter}{0pt}{-24pt}{28pt}
+
+\titleformat{\section}
+  {\normalfont\sffamily\Large\bfseries\color{brand}}
+  {\thesection}{0.7em}{}
+  [\vspace{-0.35em}{\color{brand!35}\rule{\linewidth}{0.6pt}}]
+\titlespacing*{\section}{0pt}{1.6em}{0.7em}
+
+\titleformat{\subsection}
+  {\normalfont\sffamily\large\bfseries\color{ink}}
+  {\thesubsection}{0.65em}{}
+\titlespacing*{\subsection}{0pt}{1.3em}{0.5em}
+
+\titleformat{\subsubsection}
+  {\normalfont\sffamily\normalsize\bfseries\color{brandmid}}
+  {\thesubsubsection}{0.6em}{}
+
+% ---------- Caption ----------
+\captionsetup{
+  font=small,
+  labelfont={bf,color=brand},
+  labelsep=colon,
+  justification=centering
+}
+
+% ---------- Header dan footer ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{muted}Laporan UAS Pemrograman Mobile}
+\fancyhead[R]{\small\sffamily\color{muted}Z-Absen --- Zieda Absen}
+\fancyfoot[C]{\small\sffamily\color{brand}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{brand!35}\leaders\hrule height \headrulewidth\hfill}}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\small\sffamily\color{brand}\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+% ---------- Nama bagian ----------
+\renewcommand{\contentsname}{DAFTAR ISI}
+\renewcommand{\listfigurename}{DAFTAR GAMBAR}
+\renewcommand{\listtablename}{DAFTAR TABEL}
+\renewcommand{\bibname}{DAFTAR PUSTAKA}
+\renewcommand{\chaptername}{BAB}
+\renewcommand{\appendixname}{LAMPIRAN}
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\tablename}{Tabel}
+
+% ---------- Kotak fitur ----------
+\newtcolorbox{infobox}[1][]{
+  enhanced,
+  colback=brandsoft,
+  colframe=brand!45,
+  boxrule=0.5pt,
+  arc=2mm,
+  left=4mm, right=4mm, top=3mm, bottom=3mm,
+  fonttitle=\sffamily\bfseries\small,
+  coltitle=brand,
+  attach title to upper,
+  #1
+}
+
+\newtcolorbox{shotplaceholder}[1][]{
+  enhanced,
+  colback=white,
+  colframe=brand!35,
+  boxrule=0.7pt,
+  arc=2mm,
+  width=#1,
+  halign=center,
+  valign=center,
+  height=6.2cm,
+  left=3mm, right=3mm, top=3mm, bottom=3mm,
+  fontupper=\small\sffamily
+}
+
+\newtcolorbox{heroplaceholder}{
+  enhanced,
+  colback=white,
+  colframe=brand!35,
+  boxrule=0.7pt,
+  arc=2mm,
+  width=0.72\textwidth,
+  halign=center,
+  valign=center,
+  height=4.4cm,
+  left=3mm, right=3mm, top=3mm, bottom=3mm,
+  fontupper=\small\sffamily
+}
+
+% ---------- Perintah screenshot ----------
+% \screenshot[lebar]{berkas}{keterangan}{label}
+\NewDocumentCommand{\screenshot}{O{0.90\linewidth} m m m}{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{#2}{%
+      \includegraphics[width=#1,height=12.2cm,keepaspectratio]{#2}%
+    }{%
+      \begin{shotplaceholder}[#1]
+        {\color{brand}\bfseries PLACEHOLDER DOKUMENTASI}\par\vspace{2mm}
+        Simpan tangkapan layar sebagai\par\vspace{1mm}
+        \path{#2}\par\vspace{2mm}
+        {\color{muted}\footnotesize #3}
+      \end{shotplaceholder}%
+    }
+    \caption{#3}
+    \label{#4}
+  \end{figure}
+}
+
+\NewDocumentCommand{\shotsmall}{O{0.38\linewidth} m m m}{%
+  \screenshot[#1]{#2}{#3}{#4}%
+}
+
+% ---------- Hero cover ----------
+\NewDocumentCommand{\coverhero}{m m}{%
+  \IfFileExists{#1}{%
+    \includegraphics[width=0.62\textwidth,height=4.4cm,keepaspectratio]{#1}%
+  }{%
+    \begin{heroplaceholder}
+      {\color{brand}\bfseries HERO SCREENSHOT}\par\vspace{2mm}
+      Simpan sebagai \path{#1}\par\vspace{1mm}
+      {\color{muted}\footnotesize #2}
+    \end{heroplaceholder}%
+  }%
+}
+
+% ---------- Tabel bantu ----------
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\renewcommand{\arraystretch}{1.22}
+
+% ---------- Daftar isi ----------
+\renewcommand{\cftchappresnum}{BAB~}
+\renewcommand{\cftchapaftersnum}{}
+\setlength{\cftchapnumwidth}{4.2em}
+\setlength{\cftchapindent}{0pt}
+\setlength{\cftsecindent}{1.4em}
+\setlength{\cftsubsecindent}{2.8em}
+\renewcommand{\cfttoctitlefont}{\hfill\sffamily\Large\bfseries\color{brand}}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand{\cftlottitlefont}{\hfill\sffamily\Large\bfseries\color{brand}}
+\renewcommand{\cftafterlottitle}{\hfill}
+\renewcommand{\cftloftitlefont}{\hfill\sffamily\Large\bfseries\color{brand}}
+\renewcommand{\cftafterloftitle}{\hfill}
+
+% =====================================================================
+\begin{document}
+
+% ============================ COVER =================================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[brand] (current page.north west) rectangle ([yshift=-3.95cm]current page.north east);
+  \fill[gold] ([yshift=-3.95cm]current page.north west) rectangle ([yshift=-4.08cm]current page.north east);
+\end{tikzpicture}
+
+\vspace*{0.35cm}
+{\color{white}\sffamily\bfseries\small UNIVERSITAS ISLAM NEGERI SALATIGA}\\[1mm]
+{\color{white}\sffamily\footnotesize FAKULTAS SAINS DAN TEKNOLOGI}
+
+\vspace{0.85cm}
+\includegraphics[width=2.5cm]{logo_zieda.png}
+
+\vspace{0.4cm}
+{\sffamily\bfseries\small\color{muted} LAPORAN HASIL PENGEMBANGAN APLIKASI}\\[2mm]
+{\color{brand!35}\rule{0.62\textwidth}{0.6pt}}
+
+\vspace{0.4cm}
+{\sffamily\bfseries\fontsize{38}{40}\selectfont\color{brand} Z-ABSEN}\\[1mm]
+{\sffamily\Large\bfseries\color{ink} Zieda Absen}\\[2mm]
+{\itshape\color{muted} Presensi karyawan berbasis GPS dan pengenalan wajah,\\ terintegrasi dengan cuti, rekap HRD, dan penggajian.}
+
+\vspace{0.35cm}
+\coverhero{figures/00-hero.png}{Tangkapan layar utama aplikasi (halaman Absen)}
+
+\vspace{0.4cm}
+{\sffamily\small\color{muted} Disusun untuk memenuhi tugas UAS Mata Kuliah Pemrograman Mobile}
+
+\vspace{0.25cm}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Nama Lengkap} & \textbf{NIM} \\
+\midrule
+Azis Khoirul Setiawan    & 43050250004 \\
+Muhammad Fathir Al Faruq & 43050250011 \\
+Nazala Abdila            & 43050250030 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.4cm}
+{\small Dosen Pengampu: \textbf{Jehan Afwazi Ahmad, M.Kom.}}
+
+\vfill
+{\sffamily\bfseries\small PROGRAM STUDI TEKNOLOGI INFORMASI}\\
+{\sffamily\small FAKULTAS SAINS DAN TEKNOLOGI}\\
+{\sffamily\small UNIVERSITAS ISLAM NEGERI SALATIGA}\\
+{\sffamily\small 2026}
+\end{titlepage}
+
+% ======================= HALAMAN AWAL ===============================
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\input{sections/00-abstrak}
+
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+
+% ======================== ISI LAPORAN ===============================
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{sections/01-bab1}
+\clearpage
+\input{sections/02-bab2}
+\clearpage
+\input{sections/03-bab3}
+\clearpage
+\input{sections/04-bab4}
+\clearpage
+\input{sections/05-bab5}
+
+\clearpage
+\input{sections/06-daftarpustaka}
+\clearpage
+\input{sections/07-lampiran}
+
+\end{document}

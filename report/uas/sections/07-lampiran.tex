@@ -1,0 +1,203 @@
+\appendix
+\renewcommand{\appendixname}{LAMPIRAN}
+\addtocontents{toc}{\protect\renewcommand{\protect\cftchappresnum}{LAMPIRAN~}}
+\addtocontents{toc}{\protect\setlength{\protect\cftchapnumwidth}{7.8em}}
+
+\chapter{Struktur Proyek dan Berkas Sumber}
+
+Repositori Z-Absen menggabungkan aplikasi mobile Flutter, dashboard web, skema
+basis data, dan dokumen teknis. Struktur ringkasnya adalah sebagai berikut.
+
+\begin{verbatim}
+zabsen/
+|-- lib/                         kode aplikasi mobile Flutter
+|   |-- main.dart                inisialisasi Supabase dan tema
+|   |-- SplashScreen.dart        splash, prefetch, restorasi sesi
+|   |-- login_page.dart          login nama pengguna + Supabase Auth
+|   |-- absen_page.dart          GPS, peta, tipe absen, simpan absensi
+|   |-- face_capture_dialog.dart kamera WebView + face-api.js
+|   |-- izin_page.dart           formulir cuti dinamis dan riwayat
+|   |-- kalender_page.dart       kalender dan rekap bulanan
+|   |-- profile_page.dart        profil, ubah sandi, daftar ulang wajah
+|   |-- hari_libur.dart          utilitas hari libur rutin
+|   `-- session_actions.dart     logout dan pembersihan sesi
+|-- assets/
+|   |-- images/                  logo dan aset gambar
+|   `-- video/                   video splash screen
+|-- test/                        unit test dan widget test
+|-- docs/
+|   `-- USER_FLOW_MOBILE.md      alur mobile dan temuan teknis
+|-- web-references-zabsen/       dashboard web dan backend referensi
+|   |-- admin.html, admin.js     panel HR dan Super Admin
+|   |-- index.html               halaman absensi web lama
+|   |-- login.html               login dashboard
+|   |-- print-gaji.html          layout cetak form gaji
+|   |-- config.js                konfigurasi Supabase web
+|   |-- db/01_starter_schema.sql skema awal dan seed
+|   |-- supabase/migrations/     migrasi tipe absen dan jadwal gajian
+|   |-- supabase/functions/      Edge Function telegram-notif
+|   |-- scripts/generate-payroll.js  otomasi rekap gaji
+|   |-- .github/workflows/       workflow payroll.yml
+|   `-- PRD_*.md                 dokumen kebutuhan fitur
+`-- report/uas/                  laporan UAS dan folder figures
+\end{verbatim}
+
+\chapter{Panduan Menjalankan Aplikasi}
+
+\section{Aplikasi Mobile}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Pastikan Flutter SDK dan perangkat/emulator tersedia.
+  \item Jalankan \texttt{flutter pub get} untuk mengunduh dependensi.
+  \item Jalankan \texttt{flutter run} untuk mode pengembangan, atau
+        \texttt{flutter build apk --release} untuk berkas pemasangan Android.
+  \item Untuk memeriksa kompilasi di browser, jalankan
+        \texttt{flutter build web --release}.
+  \item Isi \texttt{kAdminPanelUrl} pada \texttt{lib/app\_config.dart} agar
+        tombol Admin membuka dashboard web. Nilai \texttt{kTelegramChatId}
+        dapat dikosongkan bila notifikasi dari mobile tidak dipakai.
+\end{enumerate}
+
+\section{Dashboard Web}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Salin \texttt{web-references-zabsen/.env.example} menjadi
+        \texttt{.env}, lalu isi \texttt{SUPABASE\_URL} dan
+        \texttt{SUPABASE\_ANON\_KEY}.
+  \item Sesuaikan \texttt{config.js} bila memakai mode
+        \texttt{SELF\_HOSTED} atau \texttt{CLOUD}.
+  \item Jalankan server statis, misalnya
+        \texttt{python3 -m http.server 8080}, lalu buka
+        \texttt{login.html}.
+  \item Login dengan akun yang dibuat oleh skema. Akun bawaan
+        \texttt{Super Admin}/\texttt{admin123} wajib diganti setelah
+        instalasi.
+\end{enumerate}
+
+\section{Basis Data dan Edge Function}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Buat proyek Supabase, lalu jalankan
+        \texttt{db/01\_starter\_schema.sql} pada SQL Editor.
+  \item Terapkan migrasi pada folder \texttt{supabase/migrations/} secara
+        berurutan.
+  \item Simpan token bot melalui
+        \texttt{supabase secrets set TELEGRAM\_BOT\_TOKEN=...}.
+  \item Deploy fungsi dengan
+        \texttt{supabase functions deploy telegram-notif --no-verify-jwt}.
+  \item Untuk otomasi gaji, tambahkan \texttt{SUPABASE\_URL},
+        \texttt{SUPABASE\_SERVICE\_ROLE\_KEY}, \texttt{TELEGRAM\_BOT\_TOKEN},
+        dan \texttt{TELEGRAM\_CHANNEL\_ID} sebagai \textit{repository secrets}
+        GitHub, lalu jalankan workflow \texttt{payroll.yml}.
+\end{enumerate}
+
+\chapter{Peta Fitur ke Berkas Sumber}
+
+Tabel~\ref{tab:peta-berkas} membantu penelusuran klaim fitur pada laporan ini.
+Pembaca dapat membuka berkas yang disebut untuk memeriksa implementasinya
+secara langsung.
+
+\begin{table}[H]
+\centering
+\caption{Peta fitur dan berkas sumber utama}
+\label{tab:peta-berkas}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm} L{4.6cm} Y@{}}
+\toprule
+\textbf{Fitur} & \textbf{Berkas sumber} & \textbf{Bukti utama} \\
+\midrule
+Splash dan sesi &
+\path{lib/SplashScreen.dart}, \path{lib/auth_session.dart} &
+\texttt{video\_player}, prefetch \texttt{app\_settings}, cache \texttt{userLogin} \\
+Login &
+\path{lib/login_page.dart} &
+RPC \texttt{link\_my\_account}, email dummy \texttt{@zieabsen.com}, auto-seed \\
+Absensi GPS &
+\path{lib/absen_page.dart} &
+\texttt{Geolocator.distanceBetween}, dialog luar radius, peta \texttt{flutter\_map} \\
+Verifikasi wajah &
+\path{lib/face_capture_dialog.dart} &
+\textit{tiny face detector}, landmark 68, descriptor 128, ambang 0,55 \\
+Tipe absen &
+\path{lib/absen_page.dart}, tabel \texttt{master\_tipe\_absen} &
+Urutan masuk--istirahat--pulang, \texttt{is\_checkout} \\
+Cuti dinamis &
+\path{lib/izin_page.dart}, tabel \texttt{form\_cuti\_config} &
+Field date, dropdown, master cuti, file, keterangan \\
+Kalender &
+\path{lib/kalender_page.dart} &
+Rekap bulanan, detail tanggal, cuti disetujui \\
+Profil dan sandi &
+\path{lib/profile_page.dart} &
+Ubah sandi Auth + tabel, daftar ulang wajah, logout \\
+Dashboard admin &
+\path{web-references-zabsen/admin.js} &
+Statistik harian, grafik 7 hari, filter cabang \\
+Kelola kantor &
+\texttt{admin.js}, \texttt{admin.html} &
+CRUD kantor, Leaflet, radius, \texttt{tipe\_absen\_ids} \\
+Data karyawan &
+\texttt{admin.js} &
+CRUD, filter, reset wajah, reset sandi, impor CSV \\
+Rekap absensi &
+\texttt{admin.js}, \texttt{print-gaji.html} &
+Kartu per tanggal, detail, edit Super Admin \\
+Ekspor &
+\texttt{admin.js} &
+\texttt{xlsx-js-style}, matriks tanggal, ZIP media, fallback CSV \\
+Pengaturan dan backup &
+\texttt{admin.html}, \texttt{admin.js} &
+\texttt{app\_settings}, backup modular, restore, factory reset \\
+Telegram &
+\path{supabase/functions/telegram-notif/index.ts} &
+Token dari Secrets, \texttt{sendMessage}/\texttt{sendPhoto} \\
+Payroll &
+\path{scripts/generate-payroll.js}, \texttt{payroll.yml} &
+Puppeteer, \texttt{pdf-lib}, \texttt{sendDocument} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\chapter{Catatan Penyiapan Tangkapan Layar}
+
+Seluruh gambar pada Bab~2 disimpan di folder \texttt{report/uas/figures/}.
+Dokumen ini memakai perintah \texttt{\textbackslash screenshot} dan
+\texttt{\textbackslash shotsmall} yang memeriksa keberadaan berkas. Selama
+berkas belum ada, dokumen menampilkan kotak placeholder berisi nama berkas.
+Setelah berkas dengan nama yang sesuai disimpan, gambar akan muncul otomatis
+saat dokumen dikompilasi ulang.
+
+Daftar berkas yang dipakai adalah:
+
+\begin{multicols}{2}
+\small
+\begin{itemize}[leftmargin=0.9em,itemsep=1pt]
+  \item \texttt{00-hero.png} --- hero cover
+  \item \texttt{01-splash.png} --- splash screen
+  \item \texttt{02-login.png} --- login
+  \item \texttt{03-dashboard-absen.png} --- halaman absen
+  \item \texttt{04-gps-radius.png} --- luar radius
+  \item \texttt{05-face-scan.png} --- pemindaian wajah
+  \item \texttt{06-tipe-absen.png} --- pilihan tipe
+  \item \texttt{07-form-cuti.png} --- formulir cuti
+  \item \texttt{08-riwayat-cuti.png} --- riwayat cuti
+  \item \texttt{09-kalender.png} --- kalender
+  \item \texttt{10-profil.png} --- profil
+  \item \texttt{11-admin-dashboard.png} --- dashboard web
+  \item \texttt{12-admin-kantor.png} --- kelola kantor
+  \item \texttt{13-admin-karyawan.png} --- data karyawan
+  \item \texttt{14-admin-rekap-absensi.png} --- rekap absensi
+  \item \texttt{15-admin-tipe-absen.png} --- master tipe
+  \item \texttt{16-admin-cuti.png} --- rekap cuti
+  \item \texttt{17-admin-export.png} --- ekspor data
+  \item \texttt{18-admin-cetak-gaji.png} --- cetak form gaji
+  \item \texttt{19-admin-pengaturan.png} --- pengaturan
+  \item \texttt{20-admin-backup.png} --- backup
+  \item \texttt{21-telegram.png} --- notifikasi Telegram
+\end{itemize}
+\end{multicols}
+
+Tangkapan layar harus berasal dari aplikasi yang benar-benar berjalan. Jangan
+mengganti gambar dengan ilustrasi rekaan. Bila sebuah fitur belum dapat
+diambil gambarnya, biarkan placeholder tetap tampil dan jelaskan alasannya
+pada saat presentasi.

@@ -1,0 +1,289 @@
+\chapter{IMPLEMENTASI FITUR APLIKASI}
+
+Bab ini menampilkan fitur-fitur aplikasi mobile Z-Absen yang sudah berjalan.
+Setiap fitur dijelaskan melalui nama fitur, tangkapan layar, dan penjelasan yang
+mencakup fungsi, alur penggunaan, serta kegunaannya bagi karyawan. Kotak
+bergaris pada dokumen ini adalah tempat tangkapan layar; gambar akan muncul
+otomatis setelah berkas dengan nama yang tertera disimpan pada folder
+\texttt{figures/}. Seluruh deskripsi disusun berdasarkan proposal dan
+penelusuran langsung terhadap kode aplikasi mobile.
+
+\section{Splash Screen dan Restorasi Sesi}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/01-splash.png}
+\caption{Tampilan splash screen aplikasi mobile}
+\label{fig:splash}
+\end{figure}
+
+Splash screen menjadi layar pertama saat aplikasi dibuka. Ia memutar video
+\texttt{assets/video/splash\_white.mp4} satu kali sambil menjalankan dua proses
+di belakang layar, yaitu mengambil pengaturan aplikasi (\texttt{nama\_aplikasi},
+\texttt{logo\_url}, dan \texttt{login\_subteks}) dan memulihkan sesi pengguna
+dari penyimpanan lokal. Sesi dibaca dari \textit{SharedPreferences} dengan kunci
+\texttt{userLogin}. Jika sesi Supabase masih aktif, aplikasi mengambil profil
+terbaru berdasarkan \texttt{auth\_id}; jika belum tertaut, profil diambil
+berdasarkan \texttt{id} lalu \texttt{auth\_id} diperbaiki. Apabila jaringan
+bermasalah, aplikasi tetap memakai cache agar pengguna tidak dipaksa login
+ulang. Setelah video selesai dan pengecekan sesi beres, aplikasi diarahkan ke
+halaman Absen bila pengguna sudah pernah login, atau ke halaman Login bila
+belum.
+
+Dengan alur tersebut, pengguna tidak perlu menunggu lama di layar kosong dan
+tidak perlu login berulang setiap kali membuka aplikasi. Proses prefetch
+pengaturan juga membuat halaman login tampil lebih cepat pada pembukaan
+berikutnya.
+
+\section{Login Karyawan}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/02-login.png}
+\caption{Halaman login dengan nama pengguna dan kata sandi}
+\label{fig:login}
+\end{figure}
+
+
+Halaman login menerima \textbf{nama pengguna} dan \textbf{kata sandi}, bukan
+alamat email. Nama aplikasi, logo, dan teks bantuan di bawah judul diambil dari
+tabel \texttt{app\_settings} sehingga tampilan login dapat disesuaikan tanpa
+membangun ulang aplikasi. Tersedia pula tautan \textit{Lupa password? Hubungi
+Admin} yang membuka percakapan WhatsApp. Setelah pengguna menekan tombol
+\textbf{LOGIN}, aplikasi memvalidasi isian, lalu mencocokkan akun melalui RPC
+\texttt{link\_my\_account}. Jika RPC tidak mengembalikan data, aplikasi mencari
+pada tabel \texttt{users} berdasarkan nama dan kata sandi. Setelah profil
+ditemukan, aplikasi membuat akun Supabase Auth dengan email dummy berbasis nama,
+melakukan \textit{sign in}, dan menautkan \texttt{auth\_id} ke profil. Data
+pengguna disimpan di perangkat tanpa menyertakan kata sandi.
+
+Karyawan hanya perlu mengingat satu nama dan kata sandi yang dikelola HRD.
+Integrasi ke Supabase Auth membuat sesi dan kebijakan basis data tetap berjalan,
+sementara pengaturan login yang dinamis memudahkan perusahaan menyesuaikan
+identitas aplikasi.
+
+\section{Dashboard Absensi Harian}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/03-dashboard-absen.png}
+\caption{Halaman utama absensi: sapaan, jam, status radius, peta, dan riwayat hari ini}
+\label{fig:dashboard-absen}
+\end{figure}
+
+
+Halaman Absen adalah inti aplikasi mobile. Di bagian atas terdapat sapaan
+pengguna, tanggal, jam digital yang diperbarui setiap detik, status berada di
+dalam atau di luar radius, nama kantor, serta jarak pengguna ke kantor. Di
+bawahnya terdapat peta interaktif, tombol \textbf{Catat Kehadiran Sekarang}, dan
+tabel riwayat absensi hari ini. Aplikasi memiliki empat tab utama, yaitu
+\textbf{Absen}, \textbf{Izin}, \textbf{Kalender}, dan \textbf{Profil}, yang
+disimpan dengan \texttt{IndexedStack} agar posisi dan data tiap tab tidak hilang
+saat berpindah.
+
+Saat halaman dibuka, aplikasi membaca data pengguna dari cache, mengambil daftar
+kantor, mencocokkan cabang pengguna dengan kantor yang ditugaskan, lalu meminta
+lokasi GPS. Peta diarahkan ke koordinat kantor dan posisi pengguna. Tombol absen
+hanya membuka pilihan tipe absen apabila pengguna berada di dalam radius. Tarik
+ke bawah (\textit{pull to refresh}) untuk memuat ulang data kantor dan riwayat.
+Dengan demikian, karyawan mendapatkan gambaran lengkap sebelum absen: jam
+berjalan, lokasi kantor, jarak, dan status kehadiran hari itu. Data yang
+tercatat juga lebih konsisten karena absensi tidak dimulai tanpa konteks lokasi.
+
+\section{Validasi Lokasi dan Radius Kantor}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/04-gps-radius.png}
+\caption{Dialog atau indikator ketika pengguna berada di luar radius kantor}
+\label{fig:gps-radius}
+\end{figure}
+
+
+Setiap kantor pada tabel \texttt{kantor} menyimpan nama, lintang, bujur, radius
+(meter), dan daftar tipe absen yang berlaku. Aplikasi menggunakan
+\textit{Geolocator} untuk memperoleh posisi perangkat, lalu menghitung jarak ke
+kantor dengan \texttt{Geolocator.distanceBetween}. Pengguna dinyatakan berada di
+dalam jangkauan apabila jarak tidak melebihi radius kantor. Ketika pengguna
+menekan tombol absen, aplikasi memeriksa apakah GPS masih dalam proses deteksi,
+apakah posisi sudah tersedia, dan apakah jarak masih dalam radius. Jika di luar
+radius, muncul dialog \textbf{Di Luar Jangkauan} yang menampilkan jarak aktual
+dan batas radius. Jika GPS nonaktif atau izin lokasi ditolak, aplikasi
+menampilkan pesan dan tidak melanjutkan absensi.
+
+Validasi ini memastikan karyawan mencatat kehadiran dari lokasi kerja yang
+benar. Radius dapat berbeda untuk setiap cabang tanpa mengubah kode aplikasi.
+
+\section{Verifikasi Wajah}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/05-face-scan.jpg}
+\caption{Dialog pemindaian wajah dengan kamera dan panduan posisi}
+\label{fig:face-scan}
+\end{figure}
+
+
+Verifikasi wajah dijalankan melalui \texttt{FaceCaptureDialog} yang menampilkan
+kamera di dalam \texttt{WebView}. Halaman WebView memuat \texttt{face-api.js}
+beserta model \textit{tiny face detector}, \textit{face landmark 68}, dan
+\textit{face recognition}. Wajah yang terdeteksi diubah menjadi
+\textit{descriptor} 128 dimensi untuk dibandingkan dengan descriptor yang
+tersimpan pada profil pengguna. Sebelum absen, aplikasi memeriksa kolom
+\texttt{users.face\_descriptor}. Jika belum ada, pengguna diminta mendaftarkan
+wajah terlebih dahulu. Pada mode pendaftaran, descriptor dan foto wajah disimpan
+ke profil. Pada mode absen, kamera mendeteksi wajah secara berkala, menampilkan
+hitung mundur tiga detik, lalu mengambil foto.
+
+Jarak Euclidean antara descriptor baru dan descriptor terdaftar dihitung; nilai
+di atas 0,55 ditandai \texttt{Dicurigai (Tidak Sama)}, sedangkan nilai di
+bawah atau sama dengan ambang ditandai \texttt{Sesuai (Sama)}. Foto diunggah ke
+bucket \texttt{absensi-bucket}, lalu URL dan status wajah disimpan pada
+transaksi absensi. Fitur ini menambah bukti bahwa orang yang absen adalah
+pemilik akun. Berbeda dengan sidik jari pada mesin tunggal, verifikasi wajah
+dapat dilakukan dari ponsel dan hasilnya tersimpan bersama foto, waktu, serta
+lokasi.
+
+Berdasarkan penelusuran kode, status wajah \texttt{Dicurigai} atau
+\texttt{Wajah Tidak Terdeteksi} tetap disimpan sebagai absensi. Artinya, fitur
+ini saat ini berfungsi sebagai penanda untuk ditinjau, bukan sebagai pemblokir
+otomatis. Keputusan apakah absensi harus ditolak perlu ditetapkan bersama
+pemilik proses bisnis.
+
+\section{Pemilihan Tipe Absen}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/06-tipe-absen.png}
+\caption{Bottom sheet pilihan tipe absen}
+\label{fig:tipe-absen}
+\end{figure}
+
+Tipe absen tidak dibuat sebagai daftar statis di aplikasi, tetapi dibaca dari
+tabel \texttt{master\_tipe\_absen}. Setiap tipe memiliki jam mulai, batas
+terlambat, jam tutup, penanda apakah tipe tersebut merupakan \textit{checkout},
+dan status aktif. Kantor juga dapat menentukan tipe absen mana yang berlaku
+melalui kolom \texttt{tipe\_absen\_ids}. Saat pengguna menekan tombol absen dan
+berada di dalam radius, aplikasi membaca riwayat absensi hari itu untuk
+menentukan pilihan yang boleh muncul. Jika belum ada absen masuk, pilihan utama
+adalah \textbf{Absen Masuk}. Setelah masuk, pengguna dapat memilih
+\textbf{Istirahat}, \textbf{Izin Keluar}, atau \textbf{Absen Pulang}. Jika sudah
+ada absen pulang, bottom sheet menampilkan status \textbf{Absensi Selesai}.
+
+Tipe pulang menyesuaikan shift masuk, misalnya \textit{Absen Pulang Pagi} untuk
+shift pagi dan \textit{Absen Pulang Siang} untuk shift siang. Ketika pengguna
+sedang istirahat atau izin, aplikasi seharusnya menampilkan pilihan kembali ke
+kerja. Namun, pada implementasi saat ini tombol kembali belum konsisten karena
+kondisi tampilan belum sepenuhnya sesuai, sehingga pengguna yang sedang
+istirahat atau izin keluar berpotensi kehilangan tombol untuk kembali. Aturan
+urutan ini tetap penting untuk mencegah transaksi ganda dan menjaga logika
+absensi harian. Perubahan shift dapat dilakukan melalui data master tanpa
+memperbarui aplikasi mobile.
+
+\section{Pengajuan Cuti, Izin, dan Sakit}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/07-form-cuti.png}
+\caption{Formulir pengajuan cuti/izin/sakit yang dinamis}
+\label{fig:form-cuti}
+\end{figure}
+
+
+Halaman Izin menyediakan formulir pengajuan cuti, izin, dan sakit, ringkasan
+sisa kuota, serta riwayat pengajuan. Formulir tidak di-\textit{hardcode};
+susunan field dibaca dari tabel \texttt{form\_cuti\_config}, sedangkan pilihan
+jenis cuti dan kuotanya dibaca dari \texttt{master\_jenis\_cuti}. Jenis field
+yang didukung adalah tanggal (\texttt{date}), pilihan (\texttt{dropdown}), jenis
+cuti (\texttt{master\_cuti}), lampiran (\texttt{file}), dan keterangan
+(\texttt{keterangan}). Field tanggal dipakai untuk tanggal mulai dan tanggal
+selesai, field pilihan untuk jenis pengajuan cuti, izin, atau sakit, field jenis
+cuti untuk cuti tahunan, izin sakit, atau keperluan lainnya, field lampiran
+untuk surat dokter atau dokumen pendukung, dan field keterangan untuk alasan
+atau keterangan tambahan.
+
+Pengguna memilih tanggal mulai dan selesai, jenis pengajuan, jenis cuti, serta
+mengisi alasan. Field dapat muncul secara kondisional; contohnya field surat
+dokter hanya tampil ketika jenis pengajuan adalah sakit. Sebelum data dikirim,
+aplikasi memeriksa urutan tanggal, menghitung durasi hari kerja dengan
+mengecualikan hari libur rutin pengguna, memeriksa bentrok dengan pengajuan
+berstatus \textbf{Disetujui} atau \textbf{Menunggu}, dan memastikan durasi tidak
+melebihi sisa kuota. Lampiran diunggah lebih dahulu; bila unggahan gagal,
+pengajuan dibatalkan. Data yang lolos disimpan dengan status \textbf{Menunggu},
+lalu notifikasi Telegram dikirim secara \textit{fire-and-forget}. Dengan alur
+ini, karyawan dapat mengajukan cuti tanpa formulir kertas dan mendapat kepastian
+kuota sebelum mengirim, sementara perubahan struktur formulir dapat dilakukan
+melalui data konfigurasi tanpa merilis versi aplikasi baru.
+
+\section{Riwayat dan Pembatalan Pengajuan}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/08-riwayat-cuti.png}
+\caption{Riwayat pengajuan cuti beserta status dan tombol pembatalan}
+\label{fig:riwayat-cuti}
+\end{figure}
+
+
+Riwayat pengajuan ditampilkan dalam \textit{bottom sheet} yang memuat tanggal
+mulai, tanggal selesai, jenis pengajuan, durasi, status, dan lampiran bila ada.
+Status yang mungkin muncul adalah \textbf{Menunggu}, \textbf{Disetujui},
+\textbf{Ditolak}, atau status lain yang tersimpan di basis data. Pengguna
+membuka kartu riwayat, lalu memilih salah satu pengajuan. Tombol
+\textbf{Batalkan} hanya muncul untuk pengajuan berstatus \textbf{Menunggu}.
+Setelah konfirmasi, data dihapus dari tabel \texttt{cuti}, daftar dimuat ulang,
+dan pengguna menerima pesan berhasil. Lampiran berupa URL dapat dibuka di
+browser eksternal melalui tombol \textbf{Lihat file}.
+
+Dengan fitur ini, karyawan dapat memantau proses pengajuannya secara transparan
+dan membatalkan pengajuan yang belum diproses HRD. HRD juga tidak perlu
+menangani pembatalan melalui pesan manual.
+
+\section{Kalender Kehadiran}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/09-kalender.png}
+\caption{Kalender kehadiran bulanan dengan ringkasan status}
+\label{fig:kalender}
+\end{figure}
+
+
+Tab Kalender menampilkan ringkasan bulanan berupa jumlah \textbf{Hadir},
+\textbf{Telat}, dan \textbf{Cuti/Libur}, kemudian grid kalender dengan penanda
+status pada setiap tanggal. Warna dan legenda membantu pengguna melihat pola
+kehadiran dalam satu bulan. Saat tab dibuka, aplikasi mengambil absensi pengguna
+pada bulan aktif, cuti yang berstatus \textbf{Disetujui}, dan pengaturan format
+waktu. Pengguna dapat berpindah bulan dengan tombol panah, menarik layar untuk
+memuat ulang, atau menekan tanggal untuk membuka detail. Detail tanggal
+menampilkan seluruh transaksi absensi pada hari itu beserta jam, tipe, status,
+dan lokasi; jika tanggal tersebut termasuk cuti yang disetujui atau hari libur
+rutin, informasi tersebut juga ditampilkan.
+
+Karyawan dapat memeriksa sendiri apakah kehadirannya tercatat dengan benar.
+Fitur ini juga mengurangi pertanyaan kepada HRD terkait rekap pribadi.
+
+\section{Profil dan Keamanan Akun}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\columnwidth]{figures/10-profil.png}
+\caption{Halaman profil karyawan, ubah password, dan pendaftaran ulang wajah}
+\label{fig:profil}
+\end{figure}
+
+
+Halaman Profil menampilkan nama, peran, nomor HP, penempatan, unit/divisi, dan
+sisa cuti. Terdapat bagian keamanan untuk mengganti kata sandi, kartu status
+wajah dengan tombol daftar ulang wajah, serta tombol logout. Perubahan kata
+sandi memvalidasi isian baru dan konfirmasi, lalu memperbarui kata sandi pada
+Supabase Auth dan tabel \texttt{users}. Setelah berhasil, pengguna dipaksa
+logout agar login berikutnya memakai kata sandi baru. Pendaftaran ulang wajah
+membuka dialog kamera dan menyimpan descriptor serta foto baru. Logout meminta
+konfirmasi, menghapus sesi Supabase dan cache \texttt{userLogin}, lalu kembali ke
+halaman login.
+
+Karyawan memiliki kendali atas data akun dan dapat memperbarui wajah apabila
+penampilan berubah. Kombinasi perubahan kata sandi dan pendaftaran ulang wajah
+membantu menjaga keamanan akun.
+

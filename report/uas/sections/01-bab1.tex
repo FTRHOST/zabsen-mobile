@@ -1,0 +1,246 @@
+\chapter{IDE, MASALAH, DAN SOLUSI APLIKASI}
+
+\section{Latar Belakang dan Masalah}
+
+Zieda Bakery \& Cakes adalah usaha kuliner yang mempekerjakan beberapa kelompok
+staf operasional: staf lini depan di gerai ritel, tim dapur produksi
+(\textit{baker}), dan tim pengantaran pesanan katering. Karyawan tidak selalu
+berada pada satu lokasi karena penempatan tersebar di beberapa cabang. Kondisi
+ini membuat administrasi kehadiran menjadi pekerjaan yang bercabang: setiap
+cabang memiliki catatan sendiri, sementara HRD membutuhkan satu laporan utuh
+untuk memantau disiplin, menghitung jam kerja, dan menyiapkan penggajian.
+
+Sebelum Z-Absen dikembangkan, Zieda Bakery menggunakan mesin sidik jari untuk
+mencatat kehadiran. Mesin tersebut memberikan dua manfaat awal, yaitu pencatatan
+yang lebih cepat daripada buku absen manual dan akurasi identitas yang relatif
+baik karena menggunakan pola sidik jari yang unik. Namun, dalam praktiknya HRD
+menghadapi beberapa kendala yang tidak dapat diselesaikan hanya dengan mesin
+sidik jari:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Rekap lintas cabang memakan waktu.} Data dari beberapa mesin
+        harus dikumpulkan dan disusun ulang sebelum dapat dibaca sebagai laporan
+        perusahaan. Semakin banyak karyawan dan cabang, semakin besar beban
+        administrasi HRD.
+  \item \textbf{Tidak ada bukti lokasi dan wajah secara \textit{real-time}.}
+        Mesin sidik jari mencatat identitas, tetapi tidak membuktikan bahwa
+        karyawan benar-benar berada di titik kerja yang ditentukan pada saat
+        absen. Praktik titip absen masih mungkin terjadi.
+  \item \textbf{Pencatatan jam kerja tidak terhubung dengan aturan shift.}
+        Kebutuhan operasional Zieda mencakup shift pagi, siang, istirahat,
+        izin keluar, dan absen pulang. Tanpa pemetaan tipe absen yang jelas,
+        keterlambatan, lembur, dan jam kerja efektif sulit dihitung.
+  \item \textbf{Pengajuan cuti masih terpisah dari data kehadiran.} Karyawan
+        harus menghubungi kantor atau mengisi formulir kertas, sementara HRD
+        harus mencocokkan pengajuan dengan kuota cuti dan jadwal kerja secara
+        manual.
+  \item \textbf{Laporan untuk penggajian belum terstandar.} HRD membutuhkan
+        rekap bulanan dan form gaji mingguan dengan format yang konsisten,
+        bukan sekadar daftar transaksi mentah.
+\end{enumerate}
+
+Masalah-masalah tersebut penting karena kehadiran adalah data dasar bagi banyak
+keputusan operasional. Kesalahan rekap dapat berdampak pada ketidakadilan
+penilaian disiplin, kesalahan perhitungan upah, dan lemahnya audit internal.
+Oleh karena itu, diperlukan sebuah sistem yang tidak hanya mencatat kehadiran,
+tetapi juga memvalidasi siapa yang absen, di mana, kapan, dan dalam konteks
+shift apa. Sistem tersebut juga harus memberi HRD alat rekap yang ringkas serta
+menjaga jejak data untuk keperluan pemeriksaan.
+
+Berdasarkan uraian tersebut, permasalahan yang ingin diselesaikan dalam proyek
+ini dapat dirumuskan sebagai berikut.
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Bagaimana merancang aplikasi presensi yang dapat memvalidasi posisi
+        karyawan terhadap radius kantor cabang?
+  \item Bagaimana menambahkan verifikasi wajah agar kehadiran tidak mudah
+        diwakilkan oleh orang lain?
+  \item Bagaimana menghubungkan absensi dengan tipe shift, pengajuan cuti/izin,
+        dan kalender kehadiran dalam satu alur yang mudah digunakan karyawan?
+  \item Bagaimana menyediakan dashboard dan laporan yang memudahkan HRD
+        memantau kehadiran, mengelola data, serta menyiapkan rekap penggajian?
+\end{enumerate}
+
+\section{Solusi Aplikasi}
+
+Z-Absen adalah sistem informasi kehadiran dan cuti karyawan yang dibangun
+sebagai aplikasi mobile Flutter dan dashboard web. Keduanya menggunakan
+Supabase sebagai backend terpusat sehingga data absensi, cuti, karyawan, dan
+pengaturan aplikasi berada pada satu sumber kebenaran. Aplikasi mobile
+menjadi alat kerja karyawan di lapangan, sedangkan dashboard web menjadi alat
+kerja HR dan Super Admin.
+
+Solusi yang ditawarkan tidak berhenti pada digitalisasi formulir. Setiap
+transaksi absensi melewati beberapa lapis validasi yang saling melengkapi:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Validasi identitas} melalui login nama pengguna dan kata sandi,
+        lalu diperkuat dengan pencocokan wajah pada saat absen.
+  \item \textbf{Validasi lokasi} dengan membandingkan koordinat GPS perangkat
+        terhadap koordinat dan radius kantor cabang yang disimpan di tabel
+        \texttt{kantor}.
+  \item \textbf{Validasi waktu dan tipe absen} melalui master tipe absen,
+        urutan absensi harian, serta pilihan masuk, istirahat, izin keluar, dan
+        pulang.
+  \item \textbf{Validasi pengajuan cuti} melalui formulir dinamis, perhitungan
+        durasi hari kerja, pengecekan bentrok jadwal, dan pengecekan sisa kuota.
+  \item \textbf{Validasi administratif} melalui dashboard HRD yang membatasi
+        data sesuai cabang dan peran pengguna.
+\end{itemize}
+
+Tabel~\ref{tab:masalah-solusi} merangkum hubungan antara masalah yang ditemukan
+dan fitur yang diimplementasikan. Kolom bukti merujuk pada berkas sumber utama
+agar pembaca dapat menelusuri klaim di laporan ini.
+
+\begin{table}[H]
+\centering
+\caption{Pemetaan masalah, solusi, dan bukti implementasi}
+\label{tab:masalah-solusi}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.4cm} L{5.2cm} Y@{}}
+\toprule
+\textbf{Masalah} & \textbf{Solusi di Z-Absen} & \textbf{Bukti pada kode/dokumen} \\
+\midrule
+Rekap lintas cabang manual &
+Dashboard web dengan rekap harian, detail per tanggal, filter, dan ekspor &
+\texttt{admin.js} (\texttt{loadDashboardStats}, \texttt{loadDataAbsensi}, \texttt{prosesExport}) \\
+Bukti kehadiran fisik lemah &
+Geofencing radius kantor dan swafoto wajah &
+\texttt{lib/absen\_page.dart}, \texttt{lib/face\_capture\_dialog.dart} \\
+Titip absen &
+Pencocokan \textit{descriptor} wajah 128 dimensi dengan ambang jarak 0,55 &
+\texttt{lib/face\_capture\_dialog.dart} \\
+Aturan shift tidak terhubung &
+Master tipe absen dan pemilihan tipe absen berdasarkan riwayat hari ini &
+\texttt{lib/absen\_page.dart}, tabel \texttt{master\_tipe\_absen} \\
+Cuti terpisah dari kehadiran &
+Formulir cuti dinamis, kuota, validasi bentrok, kalender kehadiran &
+\texttt{lib/izin\_page.dart}, \texttt{lib/kalender\_page.dart} \\
+Laporan penggajian belum standar &
+Ekspor Excel matriks dan cetak form gaji mingguan &
+\texttt{admin.js}, \texttt{print-gaji.html}, \texttt{admin-jadwal-gajian.html} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Penyesuaian dari Rancangan Awal}
+
+Proposal UAS menjadi acuan ide dan cakupan fitur. Selama proses implementasi,
+beberapa keputusan teknis disesuaikan agar fitur dapat berjalan pada kondisi
+nyata. Penyesuaian tersebut tidak mengubah ide utama aplikasi, tetapi
+memperjelas cara fitur diwujudkan.
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
+  \item \textbf{Dari \textit{face.js} menjadi \texttt{face-api.js}.}
+        Proposal menyebut library \textit{face.js} untuk deteksi wajah. Pada
+        implementasi mobile, kamera dijalankan di dalam \texttt{WebView} dan
+        memuat \texttt{face-api.js} dengan model \textit{tiny face detector},
+        \textit{face landmark 68}, dan \textit{face recognition}. Hasilnya
+        berupa \textit{descriptor} 128 dimensi yang disimpan pada kolom
+        \texttt{users.face\_descriptor}.
+  \item \textbf{Panel admin dipisahkan sebagai dashboard web.}
+        Aplikasi mobile tidak memuat fitur admin native. Pengguna dengan peran
+        HR atau Super Admin melihat tombol \textbf{Admin} yang membuka dashboard
+        web di browser eksternal. Pemisahan ini menjaga aplikasi mobile tetap
+        ringan dan memberi HRD ruang kerja yang lebih luas untuk tabel, grafik,
+        dan ekspor.
+  \item \textbf{Formulir cuti dibuat dinamis.}
+        Alih-alih mengunci field pada kode, formulir dibaca dari tabel
+        \texttt{form\_cuti\_config}. HRD dapat menambah, mengubah urutan, dan
+        menentukan field wajib tanpa memperbarui aplikasi mobile.
+  \item \textbf{Ekspor data ditingkatkan.}
+        Proposal menyebut unduhan CSV. Implementasi web menambahkan ekspor
+        Excel matriks (\texttt{.xlsx}) dengan tanggal sebagai kolom dan tipe
+        absen sebagai baris, serta opsi menyertakan foto dalam paket ZIP.
+  \item \textbf{Otomasi rekap dan penggajian.}
+        Proposal menyebut bot Telegram dan GitHub Actions. Implementasi
+        menyediakan Edge Function \texttt{telegram-notif} untuk notifikasi
+        pengajuan, serta workflow \texttt{payroll.yml} dan skrip
+        \texttt{generate-payroll.js} untuk menghasilkan rekap penggajian
+        otomatis.
+  \item \textbf{Backup dan pemulihan data.}
+        Dashboard web dilengkapi backup modular per tabel, backup penuh
+        Enterprise dalam bentuk ZIP, dan pemulihan data. Fitur ini tidak
+        disebut rinci dalam proposal, tetapi dibutuhkan agar sistem dapat
+        dioperasikan dan dipindahkan antar lingkungan.
+\end{enumerate}
+
+\section{Target Pengguna}
+
+Target pengguna Z-Absen dipetakan ke dalam tiga peran utama. Pembagian ini
+sejalan dengan proposal dan dipertegas oleh aturan peran pada kode aplikasi
+(\texttt{Karyawan}, \texttt{HR}, dan \texttt{Super Admin}).
+
+\begin{table}[H]
+\centering
+\caption{Target pengguna dan kebutuhan utama}
+\label{tab:target-pengguna}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.1cm} L{5.3cm} Y@{}}
+\toprule
+\textbf{Pengguna} & \textbf{Karakteristik} & \textbf{Kebutuhan dan fitur yang dipakai} \\
+\midrule
+Karyawan operasional &
+Staf gerai ritel, dapur produksi, dan pengantaran katering di berbagai cabang &
+Absen masuk/pulang, istirahat, izin keluar, validasi GPS dan wajah, pengajuan
+cuti/izin/sakit, riwayat kehadiran, kalender, profil \\
+HR (Human Resource) &
+Staf kantor yang memvalidasi kehadiran dan merekap data operasional &
+Dashboard kehadiran, rekap absensi, data karyawan, rekap cuti, ekspor,
+cetak form gaji, pengaturan terbatas pada cabangnya \\
+Super Admin &
+Pengelola teknis dan pemilik sistem &
+Seluruh fitur HR, kelola kantor, master tipe absen, konfigurasi form cuti,
+pengaturan aplikasi, backup/restore, dan zone bahaya \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Selain ketiga peran tersebut, laporan kehadiran dan form gaji digunakan oleh
+bagian penggajian atau manajemen sebagai bahan perhitungan upah. Mereka tidak
+harus masuk ke aplikasi mobile, tetapi menerima keluaran laporan dari dashboard
+web.
+
+\section{Manfaat dan Nilai Aplikasi}
+
+Z-Absen memberikan manfaat yang berbeda bagi setiap pihak:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Bagi karyawan:} proses absen lebih singkat, tidak perlu
+        mengisi buku manual, dan riwayat kehadiran dapat dilihat sendiri.
+        Pengajuan cuti juga dapat dilakukan tanpa formulir kertas.
+  \item \textbf{Bagi HRD:} rekap harian dan bulanan tersedia dalam satu
+        dashboard, data dapat difilter per cabang, dan ekspor Excel mempercepat
+        penyusunan laporan. Validasi radius dan wajah mengurangi risiko
+        kehadiran fiktif.
+  \item \textbf{Bagi manajemen:} data kehadiran menjadi lebih seragam dan
+        dapat diaudit. Form gaji mingguan membantu menghubungkan data absensi
+        dengan proses penggajian.
+  \item \textbf{Bagi tim IT:} arsitektur serverless berbasis Supabase
+        mengurangi kebutuhan mengelola server sendiri, sementara migrasi SQL
+        dan dokumentasi teknis memudahkan pemeliharaan.
+\end{itemize}
+
+\section{Batasan Ruang Lingkup}
+
+Agar pembahasan laporan tetap terukur, ruang lingkup implementasi dibatasi
+sebagai berikut.
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Aplikasi mobile berfokus pada kebutuhan karyawan. Fitur admin tidak
+        dibuat sebagai halaman native, melainkan diarahkan ke dashboard web.
+  \item Pengambilan wajah hanya tersedia pada perangkat Android dan iOS karena
+        memanfaatkan kamera melalui \texttt{WebView}. Pada platform lain,
+        aplikasi menampilkan informasi bahwa kamera tidak tersedia.
+  \item Absensi membutuhkan koneksi internet ke Supabase. Belum ada antrean
+        offline yang menyimpan transaksi lalu menyinkronkannya kembali.
+  \item Perhitungan keterlambatan dan lembur di aplikasi mobile belum
+        membandingkan jam absen dengan batas shift. Nilai status saat ini
+        diisi langsung sebagai \texttt{Hadir} dan \texttt{Tepat Waktu}.
+  \item Beberapa data contoh (seed) disediakan untuk pengujian, termasuk akun,
+        kantor, tipe absen, dan absensi demo. Data tersebut perlu diganti
+        sebelum penggunaan produksi.
+\end{enumerate}
+
+Batasan-batasan tersebut dibahas lebih lanjut pada Bab~\ref{ch:evaluasi}
+sebagai bahan evaluasi dan rencana pengembangan.

@@ -1,0 +1,502 @@
+\chapter{IMPLEMENTASI FITUR APLIKASI}
+
+Bab ini menampilkan fitur-fitur yang sudah tersedia pada Z-Absen. Setiap fitur
+dijelaskan melalui tiga bagian: fungsi, alur penggunaan, dan kegunaan bagi
+pengguna. Kotak bergaris putus-putus pada dokumen ini adalah tempat tangkapan
+layar; gambar akan muncul otomatis setelah berkas dengan nama yang tertera
+disimpan pada folder \texttt{figures/}. Seluruh deskripsi fitur disusun
+berdasarkan proposal dan penelusuran langsung terhadap kode aplikasi
+(\texttt{lib/} dan \texttt{web-references-zabsen/}).
+
+\section{Splash Screen dan Restorasi Sesi}
+
+\shotsmall{figures/01-splash.png}{Tampilan splash screen aplikasi mobile}{fig:splash}
+
+\textbf{Fungsi.} Splash screen menjadi layar pertama saat aplikasi dibuka. Ia
+memutar video \texttt{assets/video/splash\_white.mp4} satu kali sambil
+menjalankan dua proses di belakang layar, yaitu mengambil pengaturan aplikasi
+(\texttt{nama\_aplikasi}, \texttt{logo\_url}, dan \texttt{login\_subteks}) dan
+memulihkan sesi pengguna dari penyimpanan lokal.
+
+\textbf{Alur.} Sesi dibaca dari \textit{SharedPreferences} dengan kunci
+\texttt{userLogin}. Jika sesi Supabase masih aktif, aplikasi mengambil profil
+terbaru berdasarkan \texttt{auth\_id}; jika belum tertaut, profil diambil
+berdasarkan \texttt{id} lalu \texttt{auth\_id} diperbaiki. Apabila jaringan
+bermasalah, aplikasi tetap memakai cache agar pengguna tidak dipaksa login
+ulang. Setelah video selesai dan pengecekan sesi beres, aplikasi diarahkan ke
+halaman Absen bila pengguna sudah pernah login, atau ke halaman Login bila
+belum.
+
+\textbf{Kegunaan.} Pengguna tidak perlu menunggu lama di layar kosong dan tidak
+perlu login berulang setiap kali membuka aplikasi. Proses prefetch pengaturan
+juga membuat halaman login tampil lebih cepat pada pembukaan berikutnya.
+
+\section{Login Terintegrasi Pengaturan Aplikasi}
+
+\shotsmall{figures/02-login.png}{Halaman login dengan nama pengguna dan kata sandi}{fig:login}
+
+\textbf{Fungsi.} Halaman login menerima \textbf{nama pengguna} dan
+\textbf{kata sandi}, bukan alamat email. Nama aplikasi, logo, dan teks bantuan
+di bawah judul diambil dari tabel \texttt{app\_settings} sehingga HRD dapat
+mengubah tampilan login tanpa membangun ulang aplikasi. Tersedia pula tautan
+\textit{Lupa password? Hubungi Admin} yang membuka percakapan WhatsApp.
+
+\textbf{Alur.} Setelah pengguna menekan tombol \textbf{LOGIN}, aplikasi
+memvalidasi isian, lalu mencocokkan akun melalui RPC
+\texttt{link\_my\_account}. Jika RPC tidak mengembalikan data, aplikasi
+mencari pada tabel \texttt{users} berdasarkan nama dan kata sandi. Setelah
+profil ditemukan, aplikasi membuat akun Supabase Auth dengan email dummy
+berbasis nama (misalnya \texttt{namakaryawan@zieabsen.com}), melakukan
+\textit{sign in}, dan menautkan \texttt{auth\_id} ke profil. Data pengguna
+disimpan di perangkat tanpa menyertakan kata sandi.
+
+\textbf{Kegunaan.} Karyawan hanya perlu mengingat satu nama dan kata sandi yang
+dikelola HRD. Integrasi ke Supabase Auth membuat sesi dan kebijakan RLS tetap
+berjalan, sementara pengaturan login yang dinamis memudahkan perusahaan
+menyesuaikan identitas aplikasi.
+
+\begin{infobox}
+\textbf{Catatan implementasi.} Kode login menyediakan jalur \textit{auto-seed}
+untuk akun \texttt{Super Admin} dengan kata sandi \texttt{admin123} apabila
+akun belum ada. Jalur ini berguna untuk instalasi pertama, tetapi kredensial
+default wajib diganti sebelum sistem dipakai secara produksi. Pembahasan
+keamanan ada pada Bab~\ref{ch:evaluasi}.
+\end{infobox}
+
+\section{Dashboard Absensi Harian}
+
+\shotsmall{figures/03-dashboard-absen.png}{Halaman utama absensi: sapaan, jam, status radius, peta, dan riwayat hari ini}{fig:dashboard-absen}
+
+\textbf{Fungsi.} Halaman Absen adalah inti aplikasi mobile. Di bagian atas
+terdapat sapaan pengguna, tanggal, jam digital yang diperbarui setiap detik,
+status berada di dalam atau di luar radius, nama kantor, serta jarak pengguna
+ke kantor. Di bawahnya terdapat peta interaktif, tombol \textbf{Catat Kehadiran
+Sekarang}, dan tabel riwayat absensi hari ini. Aplikasi memiliki empat tab
+utama, yaitu \textbf{Absen}, \textbf{Izin}, \textbf{Kalender}, dan
+\textbf{Profil}, yang disimpan dengan \texttt{IndexedStack} agar posisi dan
+data tiap tab tidak hilang saat berpindah.
+
+\textbf{Alur.} Saat halaman dibuka, aplikasi membaca data pengguna dari cache,
+mengambil daftar kantor, mencocokkan cabang pengguna dengan kantor yang
+ditugaskan, lalu meminta lokasi GPS. Peta diarahkan ke koordinat kantor dan
+posisi pengguna. Tombol absen hanya membuka pilihan tipe absen apabila pengguna
+berada di dalam radius. Tarik ke bawah (\textit{pull to refresh}) untuk
+memuat ulang data kantor dan riwayat.
+
+\textbf{Kegunaan.} Karyawan mendapatkan gambaran lengkap sebelum absen: jam
+berjalan, lokasi kantor, jarak, dan status kehadiran hari itu. HRD memperoleh
+data yang konsisten karena absensi tidak dimulai dari tombol yang sama tanpa
+konteks lokasi.
+
+\section{Validasi Geolokasi dan Radius Kantor}
+
+\shotsmall{figures/04-gps-radius.png}{Dialog atau indikator ketika pengguna berada di luar radius kantor}{fig:gps-radius}
+
+\textbf{Fungsi.} Setiap kantor pada tabel \texttt{kantor} menyimpan nama,
+lintang, bujur, radius (meter), dan daftar tipe absen yang berlaku. Aplikasi
+menggunakan \textit{Geolocator} untuk memperoleh posisi perangkat, lalu
+menghitung jarak ke kantor dengan \texttt{Geolocator.distanceBetween}.
+Pengguna dinyatakan berada di dalam jangkauan apabila jarak tidak melebihi
+radius kantor.
+
+\textbf{Alur.} Ketika pengguna menekan tombol absen, aplikasi memeriksa apakah
+GPS masih dalam proses deteksi, apakah posisi sudah tersedia, dan apakah jarak
+masih dalam radius. Jika di luar radius, muncul dialog \textbf{Di Luar
+Jangkauan} yang menampilkan jarak aktual dan batas radius. Jika GPS nonaktif
+atau izin lokasi ditolak, aplikasi menampilkan pesan dan tidak melanjutkan
+absensi.
+
+\textbf{Kegunaan.} Validasi ini memastikan karyawan mencatat kehadiran dari
+lokasi kerja yang benar. HRD dapat mengatur radius berbeda untuk setiap cabang
+tanpa mengubah kode aplikasi.
+
+\section{Absensi Berbasis Wajah}
+
+\shotsmall{figures/05-face-scan.png}{Dialog pemindaian wajah dengan kamera dan panduan posisi}{fig:face-scan}
+
+\textbf{Fungsi.} Verifikasi wajah dijalankan melalui \texttt{FaceCaptureDialog}
+yang menampilkan kamera di dalam \texttt{WebView}. Halaman WebView memuat
+\texttt{face-api.js} beserta model \textit{tiny face detector}, \textit{face
+landmark 68}, dan \textit{face recognition}. Wajah yang terdeteksi diubah
+menjadi \textit{descriptor} 128 dimensi untuk dibandingkan dengan descriptor
+yang tersimpan pada profil pengguna.
+
+\textbf{Alur.} Sebelum absen, aplikasi memeriksa kolom
+\texttt{users.face\_descriptor}. Jika belum ada, pengguna diminta mendaftarkan
+wajah terlebih dahulu. Pada mode pendaftaran, descriptor dan foto wajah
+disimpan ke profil. Pada mode absen, kamera mendeteksi wajah secara berkala,
+menampilkan hitung mundur tiga detik, lalu mengambil foto. Jarak Euclidean
+antara descriptor baru dan descriptor terdaftar dihitung; nilai di atas $0{,}55$
+ditandai \texttt{Dicurigai (Tidak Sama)}, sedangkan nilai di bawah atau sama
+dengan ambang ditandai \texttt{Sesuai (Sama)}. Foto diunggah ke bucket
+\texttt{absensi-bucket}, lalu URL dan status wajah disimpan pada transaksi
+absensi.
+
+\textbf{Kegunaan.} Fitur ini menambah bukti bahwa orang yang absen adalah
+pemilik akun. Berbeda dengan sidik jari pada mesin tunggal, verifikasi wajah
+dapat dilakukan dari ponsel dan hasilnya tersimpan bersama foto, waktu, serta
+lokasi.
+
+\begin{infobox}
+\textbf{Catatan implementasi.} Berdasarkan penelusuran kode, status wajah
+\texttt{Dicurigai} atau \texttt{Wajah Tidak Terdeteksi} tetap disimpan sebagai
+absensi. Artinya, fitur ini saat ini berfungsi sebagai penanda untuk ditinjau,
+bukan sebagai pemblokir otomatis. Keputusan apakah absensi harus ditolak perlu
+ditetapkan bersama pemilik proses bisnis.
+\end{infobox}
+
+\section{Pemilihan Tipe Absen}
+
+\shotsmall{figures/06-tipe-absen.png}{Bottom sheet pilihan tipe absen}{fig:tipe-absen}
+
+\textbf{Fungsi.} Tipe absen tidak dibuat sebagai daftar statis di aplikasi,
+tetapi dibaca dari tabel \texttt{master\_tipe\_absen}. Setiap tipe memiliki jam
+mulai, batas terlambat, jam tutup, penanda apakah tipe tersebut merupakan
+\textit{checkout}, dan status aktif. Kantor juga dapat menentukan tipe absen
+mana yang berlaku melalui kolom \texttt{tipe\_absen\_ids}.
+
+\textbf{Alur.} Saat pengguna menekan tombol absen dan berada di dalam radius,
+aplikasi membaca riwayat absensi hari itu untuk menentukan pilihan yang boleh
+muncul. Jika belum ada absen masuk, pilihan utama adalah \textbf{Absen Masuk}.
+Setelah masuk, pengguna dapat memilih \textbf{Istirahat}, \textbf{Izin Keluar},
+atau \textbf{Absen Pulang}. Jika sudah ada absen pulang, bottom sheet
+menampilkan status \textbf{Absensi Selesai}. Tipe pulang menyesuaikan shift
+masuk, misalnya \textit{Absen Pulang Pagi} untuk shift pagi dan
+\textit{Absen Pulang Siang} untuk shift siang.
+
+\textbf{Kegunaan.} Aturan ini mencegah transaksi ganda dan menjaga urutan
+absensi tetap logis. HRD dapat menambah atau mengubah shift melalui dashboard
+tanpa memperbarui aplikasi mobile. Diagram keadaan berikut merangkum alur
+tersebut.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=1.55cm,
+  state/.style={draw=brand!60,fill=brandsoft,rounded corners=3mm,
+    font=\sffamily\small\bfseries,minimum width=2.6cm,minimum height=0.9cm},
+  arr/.style={-{Stealth[length=2.5mm]},thick,color=brandmid},
+  lab/.style={font=\sffamily\scriptsize,color=muted,above}
+]
+\node[state] (masuk) {Belum Masuk};
+\node[state,right=of masuk] (kerja) {Sudah Masuk};
+\node[state,above right=1.1cm and 1.5cm of kerja] (istirahat) {Istirahat};
+\node[state,below right=1.1cm and 1.5cm of kerja] (izin) {Izin Keluar};
+\node[state,right=3.7cm of kerja] (selesai) {Selesai};
+\draw[arr] (masuk) -- node[lab]{Absen Masuk} (kerja);
+\draw[arr] (kerja) -- node[lab,left]{Istirahat} (istirahat);
+\draw[arr] (istirahat) -- node[lab,right]{Istirahat Masuk} (kerja);
+\draw[arr] (kerja) -- node[lab,left]{Izin Keluar} (izin);
+\draw[arr] (izin) -- node[lab,right]{Izin Masuk} (kerja);
+\draw[arr] (kerja) -- node[lab]{Absen Pulang} (selesai);
+\draw[arr] (istirahat) -- node[lab,below left]{Absen Pulang} (selesai);
+\draw[arr] (izin) -- node[lab,above left]{Absen Pulang} (selesai);
+\end{tikzpicture}
+\caption{Diagram keadaan tipe absensi harian}
+\label{fig:state-absen}
+\end{figure}
+
+\section{Pengajuan Cuti, Izin, dan Sakit}
+
+\shotsmall{figures/07-form-cuti.png}{Formulir pengajuan cuti/izin/sakit yang dinamis}{fig:form-cuti}
+
+\textbf{Fungsi.} Halaman Izin menyediakan formulir pengajuan cuti, izin, dan
+sakit, ringkasan sisa kuota, serta riwayat pengajuan. Formulir tidak
+di-hardcode; susunan field dibaca dari tabel \texttt{form\_cuti\_config},
+sedangkan pilihan jenis cuti dan kuotanya dibaca dari
+\texttt{master\_jenis\_cuti}. Jenis field yang didukung adalah tanggal
+(\texttt{date}), pilihan (\texttt{dropdown}), jenis cuti
+(\texttt{master\_cuti}), lampiran (\texttt{file}), dan keterangan
+(\texttt{keterangan}).
+
+\textbf{Alur.} Pengguna memilih tanggal mulai dan selesai, jenis pengajuan,
+jenis cuti, serta mengisi alasan. Field dapat muncul secara kondisional; contohnya
+field surat dokter hanya tampil ketika jenis pengajuan adalah sakit. Sebelum
+data dikirim, aplikasi memeriksa urutan tanggal, menghitung durasi hari kerja
+dengan mengecualikan hari libur rutin pengguna, memeriksa bentrok dengan
+pengajuan berstatus \textbf{Disetujui} atau \textbf{Menunggu}, dan memastikan
+durasi tidak melebihi sisa kuota. Lampiran diunggah lebih dahulu; bila unggahan
+gagal, pengajuan dibatalkan. Data yang lolos disimpan dengan status
+\textbf{Menunggu}, lalu notifikasi Telegram dikirim secara
+\textit{fire-and-forget}.
+
+\textbf{Kegunaan.} Karyawan dapat mengajukan cuti tanpa formulir kertas dan
+mendapat kepastian kuota sebelum mengirim. HRD dapat mengubah struktur formulir
+sesuai kebijakan perusahaan tanpa merilis versi aplikasi baru.
+
+\begin{table}[H]
+\centering
+\caption{Jenis field pada formulir cuti dinamis}
+\label{tab:field-cuti}
+\small
+\begin{tabularx}{\textwidth}{@{}L{2.7cm} L{3.3cm} Y@{}}
+\toprule
+\textbf{Tipe} & \textbf{Widget} & \textbf{Contoh penggunaan} \\
+\midrule
+\texttt{date} & Pemilih tanggal & Tanggal mulai, tanggal selesai \\
+\texttt{dropdown} & Daftar pilihan & Jenis pengajuan: Cuti, Izin, Sakit \\
+\texttt{master\_cuti} & Daftar dari master & Cuti tahunan, izin sakit, keperluan lainnya \\
+\texttt{file} & Pemilih berkas & Surat dokter atau dokumen pendukung \\
+\texttt{keterangan} & Kolom teks & Alasan atau keterangan tambahan \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Riwayat dan Pembatalan Pengajuan}
+
+\shotsmall{figures/08-riwayat-cuti.png}{Riwayat pengajuan cuti beserta status dan tombol pembatalan}{fig:riwayat-cuti}
+
+\textbf{Fungsi.} Riwayat pengajuan ditampilkan dalam \textit{bottom sheet} yang
+memuat tanggal mulai, tanggal selesai, jenis pengajuan, durasi, status, dan
+lampiran bila ada. Status yang mungkin muncul adalah \textbf{Menunggu},
+\textbf{Disetujui}, \textbf{Ditolak}, atau status lain yang tersimpan di
+database.
+
+\textbf{Alur.} Pengguna membuka kartu riwayat, lalu memilih salah satu
+pengajuan. Tombol \textbf{Batalkan} hanya muncul untuk pengajuan berstatus
+\textbf{Menunggu}. Setelah konfirmasi, data dihapus dari tabel \texttt{cuti},
+daftar dimuat ulang, dan pengguna menerima pesan berhasil. Lampiran berupa URL
+dapat dibuka di browser eksternal melalui tombol \textbf{Lihat file}.
+
+\textbf{Kegunaan.} Karyawan dapat memantau proses pengajuannya secara
+transparan dan membatalkan pengajuan yang belum diproses HRD. HRD tidak perlu
+menangani pembatalan melalui pesan manual.
+
+\section{Kalender Kehadiran}
+
+\shotsmall{figures/09-kalender.png}{Kalender kehadiran bulanan dengan ringkasan status}{fig:kalender}
+
+\textbf{Fungsi.} Tab Kalender menampilkan ringkasan bulanan berupa jumlah
+\textbf{Hadir}, \textbf{Telat}, dan \textbf{Cuti/Libur}, kemudian grid kalender
+dengan penanda status pada setiap tanggal. Warna dan legenda membantu pengguna
+melihat pola kehadiran dalam satu bulan.
+
+\textbf{Alur.} Saat tab dibuka, aplikasi mengambil absensi pengguna pada bulan
+aktif, cuti yang berstatus \textbf{Disetujui}, dan pengaturan format waktu.
+Pengguna dapat berpindah bulan dengan tombol panah, menarik layar untuk memuat
+ulang, atau menekan tanggal untuk membuka detail. Detail tanggal menampilkan
+seluruh transaksi absensi pada hari itu beserta jam, tipe, status, dan lokasi;
+jika tanggal tersebut termasuk cuti yang disetujui atau hari libur rutin,
+informasi tersebut juga ditampilkan.
+
+\textbf{Kegunaan.} Karyawan dapat memeriksa sendiri apakah kehadirannya tercatat
+dengan benar. Fitur ini juga mengurangi pertanyaan ke HRD terkait rekap pribadi.
+
+\section{Profil dan Keamanan Akun}
+
+\shotsmall{figures/10-profil.png}{Halaman profil karyawan, ubah password, dan pendaftaran ulang wajah}{fig:profil}
+
+\textbf{Fungsi.} Halaman Profil menampilkan nama, peran, nomor HP, penempatan,
+unit/divisi, dan sisa cuti. Terdapat bagian keamanan untuk mengganti kata sandi,
+kartu status wajah dengan tombol daftar ulang wajah, serta tombol logout.
+
+\textbf{Alur.} Perubahan kata sandi memvalidasi isian baru dan konfirmasi, lalu
+memperbarui kata sandi pada Supabase Auth dan tabel \texttt{users}. Setelah
+berhasil, pengguna dipaksa logout agar login berikutnya memakai kata sandi baru.
+Pendaftaran ulang wajah membuka dialog kamera dan menyimpan descriptor serta foto
+baru. Logout meminta konfirmasi, menghapus sesi Supabase dan cache
+\texttt{userLogin}, lalu kembali ke halaman login.
+
+\textbf{Kegunaan.} Karyawan memiliki kendali atas data akun dan dapat
+memperbarui wajah apabila penampilan berubah. Kombinasi perubahan kata sandi dan
+pendaftaran ulang wajah membantu menjaga keamanan akun.
+
+\section{Dashboard Monitoring HR dan Admin}
+
+\screenshot{figures/11-admin-dashboard.png}{Dashboard web: kartu kehadiran, tren tujuh hari, dan pengumuman}{fig:admin-dashboard}
+
+\textbf{Fungsi.} Dashboard web menampilkan tiga kartu utama, yaitu jumlah
+karyawan yang sudah absen, sedang cuti, dan belum absen pada hari tersebut.
+Grafik \textbf{Tren Kehadiran 7 Hari Terakhir} memperlihatkan perbandingan
+kehadiran tepat waktu dan terlambat. Tersedia pula papan informasi untuk
+pengumuman serta peringatan jumlah pengajuan cuti yang menunggu konfirmasi.
+
+\textbf{Alur.} Setelah login, HR atau Super Admin diarahkan ke tab Dashboard.
+Angka dan grafik dihitung dari tabel \texttt{users}, \texttt{absensi}, dan
+\texttt{cuti}. Kartu dapat diklik untuk membuka daftar karyawan yang termasuk
+dalam kategori tersebut. HR hanya melihat data cabangnya, sedangkan Super Admin
+dapat melihat seluruh cabang.
+
+\textbf{Kegunaan.} HRD memperoleh ringkasan kondisi kehadiran dalam sekali
+pandang, tanpa harus membuka tabel satu per satu. Peringatan cuti pending
+membantu agar pengajuan tidak menumpuk.
+
+\section{Kelola Kantor dan Cabang}
+
+\screenshot{figures/12-admin-kantor.png}{Halaman kelola kantor dengan peta, radius, dan pengaturan tipe absen}{fig:admin-kantor}
+
+\textbf{Fungsi.} Halaman Kelola Kantor menyediakan operasi \textit{create},
+\textit{read}, \textit{update}, dan \textit{delete} untuk data cabang. Setiap
+kantor memiliki nama, koordinat lintang dan bujur, radius absensi, serta daftar
+tipe absen/shift yang berlaku. Peta Leaflet digunakan untuk memilih titik lokasi
+secara visual.
+
+\textbf{Alur.} HR atau Super Admin menekan tombol tambah, mengisi nama kantor,
+memilih lokasi pada peta atau memasukkan koordinat, menentukan radius, lalu
+mencentang tipe absen yang tersedia. Daftar kantor dapat ditampilkan dalam bentuk
+kartu atau tabel, dicari berdasarkan nama, serta diubah atau dihapus. HR dibatasi
+pada cabangnya sendiri, sedangkan Super Admin dapat mengelola semua cabang.
+
+\textbf{Kegunaan.} Perubahan lokasi atau kebijakan radius tidak memerlukan
+pembaruan aplikasi. Data kantor langsung menjadi acuan validasi GPS di aplikasi
+mobile.
+
+\section{Data Karyawan}
+
+\screenshot{figures/13-admin-karyawan.png}{Halaman data karyawan dengan filter, kartu profil, dan aksi pengelolaan}{fig:admin-karyawan}
+
+\textbf{Fungsi.} Panel Data Karyawan digunakan untuk menambah, melihat, mengubah,
+dan menghapus akun pengguna. Data yang dikelola meliputi nama, peran
+(\texttt{Karyawan}, \texttt{HR}, \texttt{Super Admin}), cabang, unit/divisi,
+nomor HP, jadwal hari libur, kata sandi, dan status wajah.
+
+\textbf{Alur.} HRD dapat mencari nama, memfilter berdasarkan peran atau cabang,
+serta beralih antara tampilan kartu dan tabel. Formulir menambahkan atau
+mengubah data karyawan. Aksi khusus tersedia untuk mereset wajah (agar karyawan
+mendaftar ulang) dan mereset kata sandi. Super Admin dapat mengatur peran,
+sedangkan HR tidak dapat menaikkan peran pengguna menjadi HR. Tersedia pula
+unduh template, ekspor data, dan impor karyawan melalui CSV.
+
+\textbf{Kegunaan.} HRD mengelola siklus hidup akun karyawan dari satu halaman.
+Reset wajah dan kata sandi mempercepat penanganan kasus karyawan yang lupa
+kata sandi atau mengalami perubahan penampilan.
+
+\section{Rekap Absensi dan Detail Harian}
+
+\screenshot{figures/14-admin-rekap-absensi.png}{Rekap absensi per tanggal dengan jumlah hadir, tidak absen, dan cuti/izin}{fig:admin-rekap}
+
+\textbf{Fungsi.} Tab Rekap Absensi menampilkan kartu per tanggal yang berisi
+jumlah karyawan yang absen, tidak absen, dan cuti/izin. Setiap kartu memiliki
+tombol untuk membuka detail absensi karyawan pada tanggal tersebut.
+
+\textbf{Alur.} HRD memilih bulan, lalu melihat daftar kartu tanggal. Halaman
+detail menampilkan nama, tipe absen, jam, status, keterangan waktu, dan foto
+absensi bila tersedia. Data dapat difilter, diekspor ke CSV, dan dicetak melalui
+form gaji mingguan. Super Admin memiliki aksi tambahan untuk mengedit transaksi
+absensi, misalnya memperbaiki tipe atau waktu yang salah.
+
+\textbf{Kegunaan.} HRD dapat menelusuri kejanggalan per hari tanpa membuka
+database. Pembatasan edit hanya untuk Super Admin menjaga agar perubahan data
+tidak dilakukan sembarangan.
+
+\section{Master Tipe Absen}
+
+\screenshot{figures/15-admin-tipe-absen.png}{Halaman master tipe absen beserta jam mulai, batas terlambat, dan jam tutup}{fig:admin-tipe-absen}
+
+\textbf{Fungsi.} Master Tipe Absen mengatur daftar shift dan jenis transaksi yang
+boleh dipilih karyawan. Field yang dikelola adalah nama tipe, jam mulai, batas
+terlambat, jam tutup, penanda \textit{checkout}, dan status aktif.
+
+\textbf{Alur.} Super Admin menambah atau mengubah tipe absen, lalu mengaitkannya
+dengan kantor melalui pengaturan tipe absen pada halaman Kelola Kantor. Tipe yang
+tidak aktif tidak ditampilkan sebagai pilihan di aplikasi mobile.
+
+\textbf{Kegunaan.} Perusahaan dapat menyesuaikan jam kerja tanpa mengubah kode.
+Data ini menjadi dasar pemetaan keterlambatan, lembur, dan pemilihan tipe pulang
+yang sesuai dengan shift masuk.
+
+\section{Rekap Cuti dan Konfigurasi Formulir}
+
+\screenshot{figures/16-admin-cuti.png}{Rekap pengajuan cuti, master jenis cuti, dan konfigurasi formulir dinamis}{fig:admin-cuti}
+
+\textbf{Fungsi.} Tab Cuti digunakan HRD untuk meninjau pengajuan karyawan,
+mengubah status, serta mengelola master jenis cuti dan kuotanya. Tersedia pula
+\textit{form builder} untuk menyusun field formulir cuti di aplikasi mobile.
+
+\textbf{Alur.} HRD memfilter pengajuan berdasarkan bulan, membuka detail, lalu
+menyetujui, menolak, atau menghapus pengajuan. Aksi setujui semua tersedia untuk
+memproses banyak pengajuan sekaligus. Master jenis cuti menyimpan nama cuti,
+batas hari, siklus (tahunan, bulanan, sekali), dan status tanpa batas. Form
+builder menyimpan label, tipe, opsi, urutan, dan status wajib field ke tabel
+\texttt{form\_cuti\_config}; menu ini hanya tersedia untuk Super Admin.
+
+\textbf{Kegunaan.} HRD dapat menyesuaikan kebijakan cuti dan struktur formulir
+tanpa merilis aplikasi baru. Persetujuan yang tercatat pada tabel \texttt{cuti}
+langsung memengaruhi kalender dan perhitungan sisa cuti karyawan.
+
+\section{Ekspor Data Absensi dan Cuti}
+
+\screenshot{figures/17-admin-export.png}{Halaman ekspor data dengan rentang tanggal dan opsi media}{fig:admin-export}
+
+\textbf{Fungsi.} Halaman Export Data menghasilkan berkas rekap absensi untuk
+rentang tanggal tertentu. Format utama adalah Excel (\texttt{.xlsx}) dengan
+susunan matriks: tanggal menjadi kolom, sedangkan nama karyawan dan tipe absen
+menjadi baris. Pengguna dapat memilih untuk menyertakan foto absensi.
+
+\textbf{Alur.} HRD mengisi tanggal mulai dan selesai, menentukan apakah media
+disertakan, lalu menekan tombol ekspor. Sistem mengelompokkan data berdasarkan
+nama, tanggal, dan tipe absen, menyusun matriks, dan membuat berkas
+\texttt{rekap\_absen.xlsx}. Jika opsi media dipilih, foto diunduh dan dimasukkan
+ke dalam ZIP bersama berkas Excel. Bila pustaka SheetJS gagal dimuat, sistem
+memakai fallback CSV. Rekap cuti juga dapat diunduh dalam bentuk CSV.
+
+\textbf{Kegunaan.} Format matriks lebih mudah dibaca HRD dan bagian penggajian
+daripada CSV datar. Opsi media membantu audit ketika foto absensi diperlukan
+sebagai bukti.
+
+\section{Cetak Form Gaji Mingguan}
+
+\screenshot{figures/18-admin-cetak-gaji.png}{Halaman cetak form gaji mingguan (timesheet) siap cetak}{fig:admin-cetak-gaji}
+
+\textbf{Fungsi.} Fitur ini menghasilkan halaman cetak \textit{Scan Log -- Gaji
+Minggu} per karyawan. Setiap blok memuat empat baris waktu, yaitu absen masuk,
+istirahat keluar, istirahat masuk, dan absen pulang, selama tujuh hari. Di sisi
+kanan blok terdapat rekap jumlah hari, total jam, total lembur, dan total
+terlambat.
+
+\textbf{Alur.} HRD membuka menu cetak, memilih rentang tanggal maksimal tujuh
+hari dan cabang/departemen, lalu sistem mengambil data absensi dan cuti yang
+relevan. Halaman \texttt{print-gaji.html} menampilkan layout khusus cetak dengan
+CSS \texttt{@media print}. Perhitungan jam harian dilakukan dengan mengurangi
+jam pulang dengan jam masuk, lalu mengurangkan durasi istirahat. Nilai lembur
+dan terlambat diambil dari kolom \texttt{menit\_lembur} dan
+\texttt{menit\_terlambat}.
+
+\textbf{Kegunaan.} HRD tidak perlu menyusun form gaji manual dari data mentah.
+Layout yang ramah cetak memudahkan proses tanda tangan dan arsip penggajian.
+
+\section{Pengaturan Aplikasi, Backup, dan Pemulihan}
+
+\screenshot{figures/19-admin-pengaturan.png}{Halaman pengaturan aplikasi: identitas, pengumuman, dan toggle validasi}{fig:admin-pengaturan}
+
+\textbf{Fungsi.} Halaman Pengaturan mengelola nama aplikasi, logo, subteks
+halaman login, judul formulir, pengumuman, warna pengumuman, format waktu, serta
+dua \textit{toggle} penting: kewajiban validasi lokasi dan validasi kamera/wajah.
+Perubahan di sini langsung memengaruhi tampilan aplikasi mobile.
+
+\textbf{Alur.} Super Admin mengubah isian, mengunggah logo bila perlu, lalu
+menyimpan. Pengaturan disimpan pada tabel \texttt{app\_settings} dengan
+\texttt{id = 1} dan dibaca oleh splash screen serta halaman login. Bagian backup
+menyediakan pilihan tabel yang akan diekspor, backup penuh Enterprise dalam ZIP
+(termasuk media), serta restore dari berkas JSON atau ZIP. Zone Bahaya memuat
+tindakan \textit{factory reset} yang hanya dapat dijalankan Super Admin.
+
+\textbf{Kegunaan.} Identitas dan kebijakan aplikasi dapat berubah tanpa
+deployment ulang. Backup dan restore penting untuk pemindahan server, pemulihan
+data, dan persiapan sebelum perubahan besar.
+
+\screenshot{figures/20-admin-backup.png}{Panel backup modular, backup penuh, dan restore data}{fig:admin-backup}
+
+\section{Notifikasi Telegram dan Otomasi Payroll}
+
+\screenshot{figures/21-telegram.png}{Contoh notifikasi pengajuan cuti/izin yang diterima melalui Telegram}{fig:telegram}
+
+\textbf{Fungsi.} Z-Absen mengirim notifikasi ke grup Telegram ketika terjadi
+pengajuan cuti/izin/sakit dan peristiwa absensi tertentu. Token bot tidak
+disimpan di aplikasi klien, melainkan pada Supabase Edge Function
+\texttt{telegram-notif}. Untuk penggajian, workflow GitHub Actions
+\texttt{payroll.yml} menjalankan \texttt{scripts/generate-payroll.js} guna
+menghasilkan rekap PDF dan mengirimkannya ke Telegram.
+
+\textbf{Alur.} Aplikasi mobile memanggil Edge Function setelah pengajuan cuti
+berhasil disimpan. Fungsi membaca \texttt{TELEGRAM\_BOT\_TOKEN} dari secret
+Supabase, menyusun pesan berisi nama, cabang, jenis pengajuan, tanggal, dan
+durasi, lalu mengirimkannya ke chat ID tujuan. Workflow payroll dapat dipicu
+melalui \texttt{repository\_dispatch} atau \texttt{workflow\_dispatch}, memakai
+secret \texttt{SUPABASE\_URL}, \texttt{SUPABASE\_SERVICE\_ROLE\_KEY},
+\texttt{TELEGRAM\_BOT\_TOKEN}, dan \texttt{TELEGRAM\_CHANNEL\_ID}. Laporan dapat
+dipisah per cabang melalui variabel \texttt{SEPARATED\_BRANCHES}.
+
+\textbf{Kegunaan.} HRD menerima informasi pengajuan tanpa harus membuka
+dashboard terus-menerus. Otomasi payroll mengurangi pekerjaan berulang pada
+jadwal gajian dan menjaga format laporan tetap konsisten.

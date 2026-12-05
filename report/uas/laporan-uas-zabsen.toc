@@ -1,0 +1,66 @@
+\contentsline {chapter}{ABSTRAK}{i}{chapter*.1}%
+\contentsline {chapter}{\numberline {1}IDE, MASALAH, DAN SOLUSI APLIKASI}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Latar Belakang dan Masalah}{1}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Solusi Aplikasi}{2}{section.1.2}%
+\contentsline {section}{\numberline {1.3}Penyesuaian dari Rancangan Awal}{3}{section.1.3}%
+\contentsline {section}{\numberline {1.4}Target Pengguna}{4}{section.1.4}%
+\contentsline {section}{\numberline {1.5}Manfaat dan Nilai Aplikasi}{5}{section.1.5}%
+\contentsline {section}{\numberline {1.6}Batasan Ruang Lingkup}{6}{section.1.6}%
+\contentsline {chapter}{\numberline {2}IMPLEMENTASI FITUR APLIKASI}{7}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Splash Screen dan Restorasi Sesi}{7}{section.2.1}%
+\contentsline {section}{\numberline {2.2}Login Terintegrasi Pengaturan Aplikasi}{8}{section.2.2}%
+\contentsline {section}{\numberline {2.3}Dashboard Absensi Harian}{9}{section.2.3}%
+\contentsline {section}{\numberline {2.4}Validasi Geolokasi dan Radius Kantor}{10}{section.2.4}%
+\contentsline {section}{\numberline {2.5}Absensi Berbasis Wajah}{11}{section.2.5}%
+\contentsline {section}{\numberline {2.6}Pemilihan Tipe Absen}{12}{section.2.6}%
+\contentsline {section}{\numberline {2.7}Pengajuan Cuti, Izin, dan Sakit}{13}{section.2.7}%
+\contentsline {section}{\numberline {2.8}Riwayat dan Pembatalan Pengajuan}{14}{section.2.8}%
+\contentsline {section}{\numberline {2.9}Kalender Kehadiran}{15}{section.2.9}%
+\contentsline {section}{\numberline {2.10}Profil dan Keamanan Akun}{16}{section.2.10}%
+\contentsline {section}{\numberline {2.11}Dashboard Monitoring HR dan Admin}{17}{section.2.11}%
+\contentsline {section}{\numberline {2.12}Kelola Kantor dan Cabang}{18}{section.2.12}%
+\contentsline {section}{\numberline {2.13}Data Karyawan}{19}{section.2.13}%
+\contentsline {section}{\numberline {2.14}Rekap Absensi dan Detail Harian}{20}{section.2.14}%
+\contentsline {section}{\numberline {2.15}Master Tipe Absen}{21}{section.2.15}%
+\contentsline {section}{\numberline {2.16}Rekap Cuti dan Konfigurasi Formulir}{22}{section.2.16}%
+\contentsline {section}{\numberline {2.17}Ekspor Data Absensi dan Cuti}{23}{section.2.17}%
+\contentsline {section}{\numberline {2.18}Cetak Form Gaji Mingguan}{24}{section.2.18}%
+\contentsline {section}{\numberline {2.19}Pengaturan Aplikasi, Backup, dan Pemulihan}{25}{section.2.19}%
+\contentsline {section}{\numberline {2.20}Notifikasi Telegram dan Otomasi Payroll}{26}{section.2.20}%
+\contentsline {chapter}{\numberline {3}ARSITEKTUR DAN IMPLEMENTASI TEKNIS}{28}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Gambaran Arsitektur}{28}{section.3.1}%
+\contentsline {section}{\numberline {3.2}Tumpukan Teknologi}{29}{section.3.2}%
+\contentsline {section}{\numberline {3.3}Struktur Basis Data}{31}{section.3.3}%
+\contentsline {section}{\numberline {3.4}Alur Data Utama}{33}{section.3.4}%
+\contentsline {subsection}{\numberline {3.4.1}Pencatatan Absensi}{33}{subsection.3.4.1}%
+\contentsline {subsection}{\numberline {3.4.2}Pengajuan Cuti, Izin, dan Sakit}{34}{subsection.3.4.2}%
+\contentsline {subsection}{\numberline {3.4.3}Rekap dan Penggajian}{34}{subsection.3.4.3}%
+\contentsline {section}{\numberline {3.5}Peran dan Hak Akses}{35}{section.3.5}%
+\contentsline {section}{\numberline {3.6}Keamanan, Konfigurasi, dan Integrasi}{35}{section.3.6}%
+\contentsline {subsection}{\numberline {3.6.1}Autentikasi dan Otorisasi}{35}{subsection.3.6.1}%
+\contentsline {subsection}{\numberline {3.6.2}Row Level Security dan Storage}{36}{subsection.3.6.2}%
+\contentsline {subsection}{\numberline {3.6.3} Penyimpanan Rahasia dan Integrasi}{36}{subsection.3.6.3}%
+\contentsline {subsection}{\numberline {3.6.4}Ringkasan Mekanisme Perlindungan}{37}{subsection.3.6.4}%
+\contentsline {chapter}{\numberline {4}PENGUJIAN, EVALUASI, DAN REKOMENDASI}{38}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Metode dan Lingkup Pengujian}{38}{section.4.1}%
+\contentsline {section}{\numberline {4.2}Skenario Pengujian Mobile}{39}{section.4.2}%
+\contentsline {section}{\numberline {4.3}Skenario Pengujian Dashboard Web}{40}{section.4.3}%
+\contentsline {section}{\numberline {4.4}Hasil Pembangunan dan Kompatibilitas}{41}{section.4.4}%
+\contentsline {section}{\numberline {4.5}Temuan dan Keterbatasan}{42}{section.4.5}%
+\contentsline {section}{\numberline {4.6}Ketidaksesuaian Dokumen dengan Implementasi}{43}{section.4.6}%
+\contentsline {section}{\numberline {4.7}Rekomendasi Pengembangan}{44}{section.4.7}%
+\contentsline {section}{\numberline {4.8}Ringkasan Evaluasi}{45}{section.4.8}%
+\contentsline {chapter}{\numberline {5}KESIMPULAN DAN SARAN}{47}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Kesimpulan}{47}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Saran}{48}{section.5.2}%
+\contentsline {section}{\numberline {5.3}Penutup}{48}{section.5.3}%
+\contentsline {chapter}{DAFTAR PUSTAKA}{50}{section.5.3}%
+\renewcommand {\cftchappresnum }{LAMPIRAN~}
+\setlength {\cftchapnumwidth }{7.8em}
+\contentsline {chapter}{\numberline {A}Struktur Proyek dan Berkas Sumber}{52}{appendix.A}%
+\contentsline {chapter}{\numberline {B}Panduan Menjalankan Aplikasi}{53}{appendix.B}%
+\contentsline {section}{\numberline {B.1}Aplikasi Mobile}{53}{section.B.1}%
+\contentsline {section}{\numberline {B.2}Dashboard Web}{53}{section.B.2}%
+\contentsline {section}{\numberline {B.3}Basis Data dan Edge Function}{53}{section.B.3}%
+\contentsline {chapter}{\numberline {C}Peta Fitur ke Berkas Sumber}{55}{appendix.C}%
+\contentsline {chapter}{\numberline {D}Catatan Penyiapan Tangkapan Layar}{57}{appendix.D}%

@@ -1,0 +1,32 @@
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces Tampilan splash screen aplikasi mobile}}{7}{figure.caption.4}%
+\contentsline {figure}{\numberline {2.2}{\ignorespaces Halaman login dengan nama pengguna dan kata sandi}}{8}{figure.caption.5}%
+\contentsline {figure}{\numberline {2.3}{\ignorespaces Halaman utama absensi: sapaan, jam, status radius, peta, dan riwayat hari ini}}{9}{figure.caption.6}%
+\contentsline {figure}{\numberline {2.4}{\ignorespaces Dialog atau indikator ketika pengguna berada di luar radius kantor}}{10}{figure.caption.7}%
+\contentsline {figure}{\numberline {2.5}{\ignorespaces Dialog pemindaian wajah dengan kamera dan panduan posisi}}{11}{figure.caption.8}%
+\contentsline {figure}{\numberline {2.6}{\ignorespaces Bottom sheet pilihan tipe absen}}{12}{figure.caption.9}%
+\contentsline {figure}{\numberline {2.7}{\ignorespaces Diagram keadaan tipe absensi harian}}{13}{figure.caption.10}%
+\contentsline {figure}{\numberline {2.8}{\ignorespaces Formulir pengajuan cuti/izin/sakit yang dinamis}}{13}{figure.caption.11}%
+\contentsline {figure}{\numberline {2.9}{\ignorespaces Riwayat pengajuan cuti beserta status dan tombol pembatalan}}{14}{figure.caption.13}%
+\contentsline {figure}{\numberline {2.10}{\ignorespaces Kalender kehadiran bulanan dengan ringkasan status}}{15}{figure.caption.14}%
+\contentsline {figure}{\numberline {2.11}{\ignorespaces Halaman profil karyawan, ubah password, dan pendaftaran ulang wajah}}{16}{figure.caption.15}%
+\contentsline {figure}{\numberline {2.12}{\ignorespaces Dashboard web: kartu kehadiran, tren tujuh hari, dan pengumuman}}{17}{figure.caption.16}%
+\contentsline {figure}{\numberline {2.13}{\ignorespaces Halaman kelola kantor dengan peta, radius, dan pengaturan tipe absen}}{18}{figure.caption.17}%
+\contentsline {figure}{\numberline {2.14}{\ignorespaces Halaman data karyawan dengan filter, kartu profil, dan aksi pengelolaan}}{19}{figure.caption.18}%
+\contentsline {figure}{\numberline {2.15}{\ignorespaces Rekap absensi per tanggal dengan jumlah hadir, tidak absen, dan cuti/izin}}{20}{figure.caption.19}%
+\contentsline {figure}{\numberline {2.16}{\ignorespaces Halaman master tipe absen beserta jam mulai, batas terlambat, dan jam tutup}}{21}{figure.caption.20}%
+\contentsline {figure}{\numberline {2.17}{\ignorespaces Rekap pengajuan cuti, master jenis cuti, dan konfigurasi formulir dinamis}}{22}{figure.caption.21}%
+\contentsline {figure}{\numberline {2.18}{\ignorespaces Halaman ekspor data dengan rentang tanggal dan opsi media}}{23}{figure.caption.22}%
+\contentsline {figure}{\numberline {2.19}{\ignorespaces Halaman cetak form gaji mingguan (timesheet) siap cetak}}{24}{figure.caption.23}%
+\contentsline {figure}{\numberline {2.20}{\ignorespaces Halaman pengaturan aplikasi: identitas, pengumuman, dan toggle validasi}}{25}{figure.caption.24}%
+\contentsline {figure}{\numberline {2.21}{\ignorespaces Panel backup modular, backup penuh, dan restore data}}{26}{figure.caption.25}%
+\contentsline {figure}{\numberline {2.22}{\ignorespaces Contoh notifikasi pengajuan cuti/izin yang diterima melalui Telegram}}{26}{figure.caption.26}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces Arsitektur Z-Absen: klien mobile dan web, layanan Supabase, serta layanan pendukung}}{29}{figure.caption.27}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }

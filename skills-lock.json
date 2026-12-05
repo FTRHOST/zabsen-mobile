@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "latex-paper-skills": {
+      "source": "../../../.npm/_npx/6020029298454eb9/node_modules/latex-paper-skills/skills/latex-paper-skills",
+      "sourceType": "local",
+      "computedHash": "f12c6091d791f39338928762934c6283b706abb70b5a18de1bfea7722bf0605c"
+    }
+  }
+}

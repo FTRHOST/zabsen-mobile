@@ -1,0 +1,45 @@
+\chapter*{ABSTRAK}
+\addcontentsline{toc}{chapter}{ABSTRAK}
+
+\begin{center}
+{\sffamily\Large\bfseries\color{brand} Z-Absen (Zieda Absen)}\\[1mm]
+{\sffamily\normalsize Aplikasi Presensi Karyawan Berbasis GPS dan Pengenalan Wajah\\ untuk Zieda Bakery \& Cakes}
+\end{center}
+
+\vspace{0.4cm}
+
+Zieda Bakery \& Cakes mengelola karyawan operasional yang tersebar di beberapa
+cabang, mulai dari staf gerai ritel, dapur produksi, hingga tim pengantaran
+pesanan katering. Sebelumnya, kehadiran dicatat menggunakan mesin sidik jari.
+Cara tersebut memang mempercepat pencatatan, tetapi menyisakan persoalan bagi
+HRD: laporan dari banyak cabang harus direkap manual, bukti kehadiran fisik
+tidak dapat diverifikasi secara \textit{real-time}, dan absensi masih berpotensi
+dititipkan kepada rekan kerja. Proposal UAS kemudian mengusulkan Z-Absen sebagai
+sistem presensi yang memadukan validasi lokasi GPS, swafoto, tipe absen, cuti,
+serta dashboard rekap untuk HRD.
+
+Laporan ini mendokumentasikan hasil pengembangan Z-Absen yang terdiri atas dua
+bagian yang saling terhubung. Aplikasi mobile Flutter digunakan karyawan untuk
+mencatat absen masuk, istirahat, izin keluar, dan absen pulang; memvalidasi
+posisi terhadap radius kantor; mengambil swafoto melalui kamera dan membandingkan
+wajah dengan data terdaftar; mengajukan cuti/izin/sakit melalui formulir dinamis;
+melihat kalender kehadiran; serta mengelola profil dan keamanan akun. Dashboard
+web digunakan HR dan Super Admin untuk memantau kehadiran harian, mengelola
+kantor, karyawan, tipe absen, cuti, ekspor data, cetak form gaji mingguan, dan
+mengatur aplikasi. Seluruh data disimpan pada Supabase (PostgreSQL, Auth, dan
+Storage), sedangkan notifikasi pengajuan dan otomasi rekap memanfaatkan Supabase
+Edge Function serta GitHub Actions.
+
+Berdasarkan penelusuran kode dan dokumen teknis, fitur-fitur utama yang
+direncanakan dalam proposal telah tersedia, baik pada aplikasi mobile maupun
+dashboard web. Laporan ini juga mencatat sejumlah keterbatasan implementasi
+sebagai dasar pengembangan berikutnya, antara lain status keterlambatan yang
+belum dihitung di sisi mobile, hasil pengenalan wajah yang belum memblokir
+absensi, penyimpanan kata sandi pada tabel pengguna, dan ketergantungan pada
+koneksi internet. Dengan demikian, Z-Absen bukan sekadar prototipe tampilan,
+melainkan aplikasi yang telah memiliki alur data, aturan validasi, dan perangkat
+operasional untuk mendukung administrasi kehadiran Zieda Bakery.
+
+\vspace{0.5cm}
+\noindent\textbf{Kata kunci:} Z-Absen, presensi, GPS, pengenalan wajah, Flutter,
+Supabase, cuti, HRD.

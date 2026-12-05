@@ -1,0 +1,102 @@
+\chapter{PENUTUP}
+
+\section{Kesimpulan}
+
+Z-Absen dikembangkan untuk menjawab persoalan kehadiran karyawan Zieda Bakery
+\& Cakes yang masih bergantung pada mesin sidik jari dan rekap manual.
+Berdasarkan penelusuran terhadap proposal, kode aplikasi mobile, dan dokumen
+alur pengguna, dapat disimpulkan bahwa ide utama proposal telah diwujudkan pada
+aplikasi mobile. Aplikasi Flutter menyediakan absensi dengan validasi radius
+GPS, verifikasi wajah, pemilihan tipe absen, pengajuan cuti/izin/sakit, kalender
+kehadiran, serta pengelolaan profil.
+
+Setiap transaksi absensi memiliki konteks yang lebih lengkap. Data yang dicatat
+tidak hanya identitas dan waktu, tetapi juga lokasi, jarak ke kantor, foto
+wajah, status wajah, dan tipe absensi. Kombinasi ini memberi bukti yang lebih
+kuat daripada pencatatan sidik jari tunggal. Pengajuan cuti juga sudah terhubung
+dengan data kehadiran melalui formulir dinamis, perhitungan durasi hari kerja,
+pengecekan bentrok, dan pengecekan sisa kuota. Alur tersebut mengurangi
+pekerjaan manual serta memberi kepastian kepada karyawan sebelum pengajuan
+dikirim. Karyawan memperoleh akses mandiri melalui riwayat harian, kalender
+bulanan, dan halaman profil, sehingga mereka dapat memeriksa rekam kehadiran
+serta memperbarui data akun tanpa harus menunggu admin. Integrasi notifikasi
+juga mempercepat penyampaian pengajuan karena pemanggilan Edge Function Telegram
+setelah penyimpanan data membuat HRD menerima ringkasan pengajuan tanpa membuka
+dashboard terus-menerus.
+
+Meskipun demikian, keterbatasan implementasi teridentifikasi dengan jelas.
+Perhitungan keterlambatan dan lembur belum dilakukan di mobile, hasil wajah
+belum memblokir absensi, aplikasi belum memiliki antrean offline, dan kata sandi
+masih disimpan sebagai teks biasa. Temuan ini menjadi dasar perbaikan, bukan
+alasan untuk mengabaikan capaian yang sudah ada. Dengan demikian, Z-Absen bukan
+sekadar purwarupa tampilan. Aplikasi ini telah memiliki alur data yang utuh,
+aturan validasi, dan fitur mandiri bagi karyawan. Capaian tersebut sesuai dengan
+tujuan proposal, yaitu menghadirkan presensi yang tidak hanya mencatat
+kehadiran, tetapi juga memvalidasi siapa yang absen, di mana, kapan, dan dalam
+konteks shift apa.
+
+\section{Keterbatasan}
+
+Telaah kode menemukan sejumlah keterbatasan yang perlu diketahui sebelum
+aplikasi dipakai secara luas. Pertama, status absensi selalu \texttt{Hadir} dan
+\texttt{Tepat Waktu}. Aplikasi mobile belum membandingkan jam absen dengan
+\texttt{master\_tipe\_absen.batas\_terlambat}. Kolom
+\texttt{menit\_terlambat} dan \texttt{menit\_lembur} juga tidak diisi dari
+mobile. Kalender sudah memiliki kategori terlambat, tetapi data dari mobile
+belum memenuhi kategori tersebut. Kedua, hasil pengenalan wajah tidak memblokir
+absensi. Status \texttt{Dicurigai (Tidak Sama)} atau
+\texttt{Wajah Tidak Terdeteksi} tetap disimpan sebagai transaksi, sehingga fitur
+ini berfungsi sebagai penanda untuk ditinjau, bukan pencegah titip absen secara
+otomatis. Ketiga, kata sandi disimpan dalam bentuk teks biasa. Login mobile
+mencocokkan kolom \texttt{users.password} secara langsung. Pola ini merupakan
+warisan desain web referensi dan tidak sesuai dengan praktik penyimpanan kata
+sandi yang aman.
+
+Keempat, waktu absensi memakai jam perangkat. \texttt{DateTime.now()} dipakai
+untuk tanggal dan waktu. Perangkat dengan zona waktu salah dapat mencatat waktu
+yang keliru karena belum ada validasi waktu server. Kelima, tidak ada antrean
+offline. Absensi memerlukan koneksi ke Supabase dan Storage, sehingga di lokasi
+dengan sinyal lemah pengguna tidak dapat mencatat kehadiran. Keenam, model wajah
+dimuat dari CDN. \texttt{face-api.js} dan modelnya diambil dari jaringan; bila
+model belum ter-cache, verifikasi wajah gagal saat koneksi buruk. Ketujuh,
+tombol kembali dari istirahat/izin belum konsisten. Pada fungsi
+\path{_showPilihTipeAbsenSheet()}, pilihan istirahat dibungkus kondisi
+\path{if (!_sedangIstirahat)}, sedangkan judul \texttt{Istirahat Masuk} hanya
+dipilih ketika \texttt{\_sedangIstirahat} bernilai benar. Akibatnya pengguna
+yang sedang istirahat atau izin keluar dapat kehilangan tombol untuk kembali.
+Kedelapan, tombol Admin belum aktif secara default. \texttt{kAdminPanelUrl}
+pada \path{lib/app_config.dart} masih kosong, sehingga tombol Admin hanya
+menampilkan dialog informasi. Fitur ini berada di luar cakupan laporan karena
+dashboard web tidak dibahas.
+
+\section{Saran}
+
+Pengembangan berikutnya sebaiknya memprioritaskan keamanan dan ketepatan data
+sebelum menambah fitur baru. Keamanan akun perlu diperketat dengan mengganti
+akun dan kata sandi default, memigrasikan kata sandi ke hash atau Supabase Auth,
+serta membatasi akses data sesuai peran dan cabang. Kebijakan wajah juga perlu
+ditetapkan: apakah absensi dengan wajah tidak cocok harus diblokir, ditandai
+untuk ditinjau, atau diizinkan dengan catatan. Keputusan ini perlu melibatkan
+pemilik proses HRD.
+
+Perhitungan waktu perlu diperbaiki dengan mengisi \texttt{menit\_terlambat} dan
+\texttt{menit\_lembur} berdasarkan master tipe absen, lalu menggunakan waktu
+server atau API waktu tepercaya agar tidak bergantung pada jam perangkat.
+Ketahanan jaringan dapat ditingkatkan dengan menambahkan antrean lokal untuk
+transaksi absensi dan menyimpan model wajah sebagai aset lokal agar verifikasi
+tetap berjalan saat koneksi lemah. Alur antarmuka juga perlu dirapikan dengan
+menyelesaikan masalah tombol kembali dari istirahat/izin dan mengisi
+\texttt{kAdminPanelUrl} bila tombol Admin akan dipakai. Selain itu, pengujian
+perlu diperluas melalui uji perangkat Android dan iOS, uji lapangan GPS, uji
+kamera pada berbagai kondisi cahaya, serta uji alur cuti dengan data kuota yang
+berbeda.
+
+\section{Penutup}
+
+Laporan ini disusun berdasarkan data yang tersedia pada proposal dan kode
+aplikasi mobile. Tangkapan layar dimaksudkan sebagai bukti visual yang
+dilengkapi secara terpisah, sementara penjelasan fitur dan evaluasi mengacu pada
+implementasi yang benar-benar ada. Penulis berharap Z-Absen dapat menjadi
+fondasi sistem kehadiran yang adil, transparan, dan mudah dioperasikan bagi
+Zieda Bakery \& Cakes, sekaligus menjadi bahan pembelajaran dalam merancang
+aplikasi mobile yang terhubung dengan kebutuhan administrasi nyata.

@@ -1,0 +1,83 @@
+\chapter{KESIMPULAN DAN SARAN}
+
+\section{Kesimpulan}
+
+Z-Absen dikembangkan untuk menjawab persoalan kehadiran yang dihadapi Zieda
+Bakery \& Cakes: rekap lintas cabang yang memakan waktu, bukti kehadiran yang
+lemah, aturan shift yang belum terhubung, pengajuan cuti yang terpisah dari data
+kehadiran, serta laporan penggajian yang belum seragam. Berdasarkan penelusuran
+terhadap proposal, kode aplikasi, skema basis data, dan dokumen teknis, dapat
+disimpulkan beberapa hal berikut.
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
+  \item \textbf{Ide utama proposal telah diwujudkan.} Aplikasi mobile Flutter
+        menyediakan absensi dengan validasi radius GPS, verifikasi wajah,
+        pemilihan tipe absen, pengajuan cuti/izin/sakit, kalender kehadiran,
+        serta pengelolaan profil. Dashboard web menyediakan monitoring,
+        pengelolaan data, rekap, ekspor, cetak form gaji, pengaturan, dan
+        backup.
+  \item \textbf{Kedua klien memakai satu sumber data.} Mobile dan web
+        berkomunikasi dengan Supabase yang sama, sehingga transaksi absensi dan
+        cuti langsung terlihat oleh HRD tanpa proses impor manual.
+  \item \textbf{Fitur administratif diselesaikan secara terpusat.} Master
+        kantor, tipe absen, jenis cuti, dan formulir cuti dinamis dapat diubah
+        melalui dashboard tanpa membangun ulang aplikasi mobile.
+  \item \textbf{Laporan dan penggajian mendapat dukungan nyata.} Ekspor Excel
+        matriks, paket ZIP media, cetak form gaji mingguan, workflow
+        \texttt{payroll.yml}, dan pengiriman PDF ke Telegram menunjukkan bahwa
+        data kehadiran telah terhubung dengan kebutuhan penggajian.
+  \item \textbf{Pemisahan komponen menjaga aplikasi tetap ringan.} Arsitektur
+        serverless/BaaS mengurangi kebutuhan server aplikasi, sementara
+        kredensial sensitif seperti token bot dan service role dipisahkan ke
+        Supabase Secrets dan GitHub Secrets.
+  \item \textbf{Keterbatasan implementasi teridentifikasi dengan jelas.}
+        Status keterlambatan belum dihitung di mobile, hasil wajah belum
+        memblokir absensi, kata sandi masih tersimpan sebagai teks biasa, RLS
+        masih longgar, dan aplikasi belum memiliki antrean offline. Temuan ini
+        menjadi dasar perbaikan, bukan alasan untuk mengabaikan capaian yang
+        sudah ada.
+\end{enumerate}
+
+Dengan demikian, Z-Absen bukan sekadar purwarupa tampilan. Aplikasi ini telah
+memiliki alur data yang utuh, aturan validasi, perangkat administratif, dan
+otomasi laporan. Capaian tersebut sesuai dengan tujuan proposal, yaitu
+menghadirkan sistem presensi yang tidak hanya mencatat kehadiran, tetapi juga
+memvalidasi siapa yang absen, di mana, kapan, dan dalam konteks shift apa.
+
+\section{Saran}
+
+Pengembangan berikutnya sebaiknya memprioritaskan keamanan dan ketepatan data
+sebelum menambah fitur baru. Saran utama adalah sebagai berikut.
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Perketat keamanan.} Ganti akun dan kata sandi default, migrasikan
+        kata sandi ke hash atau Supabase Auth, serta susun kebijakan RLS per
+        peran dan cabang. Batasi akses bucket foto dan pertimbangkan
+        \textit{signed URL}.
+  \item \textbf{Tetapkan kebijakan wajah.} Putuskan apakah absensi dengan wajah
+        tidak cocok harus diblokir, ditandai untuk ditinjau, atau diizinkan
+        dengan catatan. Keputusan ini perlu melibatkan pemilik proses HRD.
+  \item \textbf{Perbaiki perhitungan waktu.} Isi \texttt{menit\_terlambat} dan
+        \texttt{menit\_lembur} berdasarkan master tipe absen, lalu gunakan waktu
+        server atau API waktu tepercaya agar tidak bergantung pada jam perangkat.
+  \item \textbf{Tingkatkan ketahanan jaringan.} Tambahkan antrean lokal untuk
+        transaksi absensi dan simpan model wajah sebagai aset lokal agar
+        verifikasi tetap berjalan saat koneksi lemah.
+  \item \textbf{Perbaiki alur antarmuka.} Selesaikan masalah tombol kembali dari
+        istirahat/izin, isi \texttt{kAdminPanelUrl}, dan satukan konfigurasi
+        lingkungan mobile dengan mekanisme yang tidak menanamkan nilai langsung
+        di kode.
+  \item \textbf{Perluas pengujian.} Lakukan uji perangkat Android dan iOS,
+        uji lapangan GPS, uji kamera pada berbagai kondisi cahaya, serta uji
+        beban ekspor dan backup dengan data satu bulan penuh.
+\end{enumerate}
+
+\section{Penutup}
+
+Laporan ini disusun berdasarkan data yang tersedia pada proposal dan kode
+aplikasi. Screenshot dimaksudkan sebagai bukti visual yang dilengkapi secara
+terpisah, sementara penjelasan fitur, arsitektur, dan evaluasi mengacu pada
+implementasi yang benar-benar ada. Penulis berharap Z-Absen dapat menjadi
+fondasi sistem kehadiran yang adil, transparan, dan mudah dioperasikan bagi
+Zieda Bakery \& Cakes, sekaligus menjadi bahan pembelajaran dalam merancang
+aplikasi mobile yang terhubung dengan kebutuhan administrasi nyata.

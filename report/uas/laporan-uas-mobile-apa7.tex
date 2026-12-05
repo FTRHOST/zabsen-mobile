@@ -1,0 +1,191 @@
+% !TEX program = xelatex
+% =====================================================================
+% Laporan UAS Pemrograman Mobile — Z-Absen (versi ringkas, fokus mobile)
+% Dua kolom, font Times, teks hitam, tanpa daftar pustaka
+% =====================================================================
+
+\documentclass[12pt,a4paper,oneside,twocolumn]{report}
+
+% ---------- Bahasa, font, dan spasi ----------
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[a4paper,margin=2.54cm,headheight=15pt]{geometry}
+\usepackage{setspace}
+\doublespacing
+\usepackage{ragged2e}
+\setlength{\columnsep}{0.8cm}
+\setlength{\parindent}{0.5in}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{3em}
+
+% ---------- Gambar, warna, tabel ----------
+\usepackage{graphicx}
+\graphicspath{{figures/}{../../assets/images/}}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{caption}
+\usepackage{chngcntr}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+
+% ---------- Gaya judul (mendekati APA 7) ----------
+\titleformat{\chapter}[display]
+  {\normalfont\centering\bfseries\fontsize{14}{17}\selectfont}
+  {BAB \thechapter}{0.4\baselineskip}{\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-8pt}{1.2\baselineskip}
+
+\titleformat{\section}
+  {\normalfont\bfseries\fontsize{12}{15}\selectfont}
+  {\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.0\baselineskip}{0.35\baselineskip}
+
+% ---------- Nomor halaman ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyhead[R]{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+}
+
+% ---------- Caption gaya APA ----------
+\captionsetup{
+  font=small,
+  labelfont=bf,
+  textfont=it,
+  labelsep=newline,
+  justification=raggedright,
+  singlelinecheck=false
+}
+\captionsetup[table]{position=top}
+\captionsetup[figure]{position=top}
+
+\counterwithout{figure}{chapter}
+\counterwithout{table}{chapter}
+\renewcommand{\thefigure}{\arabic{figure}}
+\renewcommand{\thetable}{\arabic{table}}
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\tablename}{Tabel}
+
+% ---------- Tabel ----------
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.12}
+
+% ---------- Kotak placeholder ----------
+\newtcolorbox{shotbox}[1][]{
+  enhanced,
+  colback=white,
+  colframe=black!45,
+  boxrule=0.6pt,
+  arc=2mm,
+  width=#1,
+  halign=center,
+  valign=center,
+  height=6.4cm,
+  left=2mm, right=2mm, top=2mm, bottom=2mm,
+  fontupper=\small
+}
+
+% \shot{berkas}{keterangan}{label}
+\newcommand{\shot}[3]{%
+  \begin{figure}[H]
+    \caption{#2}\label{#3}
+    \centering
+    \IfFileExists{#1}{%
+      \includegraphics[width=\linewidth,height=7.2cm,keepaspectratio]{#1}%
+    }{%
+      \begin{shotbox}[\linewidth]
+        {\bfseries PLACEHOLDER DOKUMENTASI}\par\vspace{2mm}
+        Simpan tangkapan layar sebagai\par\vspace{1mm}
+        \path{#1}\par\vspace{2mm}
+        {\footnotesize #2}
+      \end{shotbox}%
+    }
+  \end{figure}%
+}
+
+% \heroshot{berkas}{keterangan}
+\newcommand{\heroshot}[2]{%
+  \IfFileExists{#1}{%
+    \includegraphics[width=0.55\textwidth,height=5.1cm,keepaspectratio]{#1}%
+  }{%
+    \begin{shotbox}[0.62\textwidth]
+      {\bfseries HERO SCREENSHOT}\par\vspace{2mm}
+      Simpan sebagai \path{#1}\par\vspace{1mm}
+      {\footnotesize #2}
+    \end{shotbox}%
+  }%
+}
+
+% ---------- Daftar pustaka dihapus sesuai permintaan ----------
+
+\begin{document}
+
+% =====================================================================
+% SAMPUL
+% =====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\singlespacing
+\vspace*{0.2cm}
+
+
+\vspace{0.55cm}
+
+\vspace{0.45cm}
+{\bfseries\small LAPORAN HASIL PENGEMBANGAN\\APLIKASI MOBILE Z-ABSEN}
+
+{\small Dosen Pengampu: Jehan Afwazi Ahmad, M.Kom.\\}
+
+{\small Disusun untuk memenuhi tugas UAS Mata Kuliah Pemrograman Mobile}
+\vspace{0.55cm}
+
+\vspace{0.55cm}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/00-hero.png}
+\label{fig:hero}
+\end{figure}
+{\small Presensi karyawan berbasis GPS dan pengenalan wajah,\\ terintegrasi dengan cuti dan kalender kehadiran.}
+
+\vspace{0.45cm}
+
+\vspace{0.35cm}
+{\renewcommand{\arraystretch}{1.15}%
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{5.6cm} >{\centering\arraybackslash}p{3.1cm}@{}}
+\multicolumn{1}{c}{\textbf{Nama Lengkap}} & \textbf{NIM} \\[0.5mm]
+Azis Khoirul Setiawan & 43050250004 \\
+Muhammad Fathir Al Faruq & 43050250011 \\
+Nazala Abdila & 43050250030 \\
+\end{tabular}}
+
+\vspace{0.35cm}
+
+\vfill
+{\small\bfseries PROGRAM STUDI TEKNOLOGI INFORMASI}\\[0.5mm]
+{\small FAKULTAS SAINS DAN TEKNOLOGI}\\[0.5mm]
+{\small UNIVERSITAS ISLAM NEGERI SALATIGA}\\[0.5mm]
+{\small 2026}
+\end{titlepage}
+
+% =====================================================================
+% ISI
+% =====================================================================
+\input{sections-mobile-apa7/01-bab1}
+\input{sections-mobile-apa7/02-bab2}
+\input{sections-mobile-apa7/03-bab3}
+
+\end{document}

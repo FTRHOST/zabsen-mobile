@@ -1,0 +1,415 @@
+\chapter{ARSITEKTUR DAN IMPLEMENTASI TEKNIS}
+
+Bab ini menjelaskan bagaimana Z-Absen disusun secara teknis: pembagian komponen,
+teknologi yang dipakai, struktur basis data, alur data utama, peran pengguna,
+serta mekanisme keamanan dan konfigurasi. Penjelasan disusun dari berkas
+konfigurasi, skema SQL, migrasi, dan kode sumber yang benar-benar ada di
+repositori proyek.
+
+\section{Gambaran Arsitektur}
+
+Z-Absen menganut arsitektur \textit{serverless}/BaaS (\textit{Backend as a
+Service}). Tidak ada server aplikasi khusus yang harus dikelola sendiri.
+Terdapat dua klien yang berkomunikasi langsung dengan layanan Supabase:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Aplikasi mobile Flutter} untuk karyawan. Aplikasi ini menangani
+        login, pengambilan lokasi GPS, kamera wajah melalui \texttt{WebView},
+        pengajuan cuti, kalender, dan profil.
+  \item \textbf{Dashboard web statis} untuk HR dan Super Admin. Berkas HTML,
+        CSS, dan JavaScript dijalankan di browser, lalu membaca serta menulis
+        data ke Supabase menggunakan \texttt{@supabase/supabase-js}.
+\end{enumerate}
+
+Supabase menyediakan empat layanan yang dipakai bersama: \textbf{Auth} untuk
+sesi pengguna, \textbf{PostgreSQL} untuk data relasional, \textbf{Storage}
+untuk foto absensi dan lampiran cuti, serta \textbf{Edge Functions} untuk
+mengirim notifikasi Telegram tanpa membocorkan token bot ke klien. Di sisi luar,
+model \texttt{face-api.js} dimuat dari CDN, peta menggunakan ubin
+OpenStreetMap melalui pustaka Leaflet dan \texttt{flutter\_map}, sedangkan
+otomasi penggajian dijalankan oleh GitHub Actions. Gambar~\ref{fig:arsitektur}
+merangkum hubungan tersebut.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  client/.style={draw=brand!55,fill=brandsoft,rounded corners=2mm,align=center,
+    minimum width=4.6cm,minimum height=1.5cm,inner sep=2mm},
+  back/.style={draw=brand,fill=brand!8,rounded corners=3mm,align=center,
+    minimum width=13.2cm,minimum height=2.6cm,inner sep=3mm},
+  ext/.style={draw=gold!85,fill=gold!10,rounded corners=2mm,align=center,
+    text width=2.55cm,minimum height=1.25cm,inner sep=1.5mm,font=\sffamily\scriptsize},
+  arr/.style={-{Stealth[length=2.5mm]},thick,color=brandmid},
+  lab/.style={font=\sffamily\scriptsize,color=muted,fill=white,inner sep=1pt}
+]
+\node[client] (m) at (-3.6,3.4) {\textbf{Aplikasi Mobile}\\[1mm]Flutter (Android/iOS)};
+\node[client] (w) at (3.6,3.4) {\textbf{Dashboard Web}\\[1mm]HTML + CSS + JavaScript};
+
+\node[back] (s) at (0,0.7) {%
+  {\large\bfseries\color{brand} Supabase (BaaS)}\\[1.5mm]
+  \begin{tabular}{@{}c@{\hspace{7mm}}c@{\hspace{7mm}}c@{\hspace{7mm}}c@{}}
+    \textbf{Auth} & \textbf{PostgreSQL} & \textbf{Storage} & \textbf{Edge Functions}\\
+    \scriptsize sesi \& JWT & \scriptsize tabel \& RPC & \scriptsize foto \& lampiran & \scriptsize telegram-notif
+  \end{tabular}};
+
+\node[ext] (fa) at (-5.1,-2.3) {\textbf{face-api.js}\\[0.5mm]model wajah (CDN)};
+\node[ext] (map) at (-1.7,-2.3) {\textbf{Leaflet / OSM}\\[0.5mm]ubin peta};
+\node[ext] (gh) at (1.7,-2.3) {\textbf{GitHub Actions}\\[0.5mm]payroll.yml};
+\node[ext] (tg) at (5.1,-2.3) {\textbf{Telegram}\\[0.5mm]grup HRD};
+
+\draw[arr] (m.south) -- node[lab,pos=0.55]{HTTPS / JWT} (s.north -| m.south);
+\draw[arr] (w.south) -- node[lab,pos=0.55]{HTTPS / JWT} (s.north -| w.south);
+\draw[arr] (m.west) to[out=200,in=120] node[lab,pos=0.45]{WebView} (fa.north);
+\draw[arr] (m.south east) to[out=-60,in=100] node[lab,pos=0.35]{peta} (map.north);
+\draw[arr] (s.south -| gh.north) -- node[lab]{baca data} (gh.north);
+\draw[arr] (s.south -| tg.north) -- node[lab]{notifikasi} (tg.north);
+\draw[arr] (gh.east) -- node[lab,pos=0.5]{PDF} (tg.west);
+\end{tikzpicture}
+\caption{Arsitektur Z-Absen: klien mobile dan web, layanan Supabase, serta layanan pendukung}
+\label{fig:arsitektur}
+\end{figure}
+
+Pemisahan ini membawa konsekuensi penting. Aplikasi mobile tidak menyimpan
+salinan database; seluruh data operasional berada di Supabase. Dashboard web
+juga tidak memiliki server sendiri, sehingga dapat diunggah ke hosting statis
+seperti Vercel, GitHub Pages, atau cPanel. Di sisi lain, aplikasi menjadi sangat
+bergantung pada koneksi internet, terutama saat mengambil model wajah dan
+mengunggah foto.
+
+\section{Tumpukan Teknologi}
+
+Tabel~\ref{tab:teknologi} mencantumkan pustaka dan layanan yang dipakai beserta
+perannya. Versi yang ditulis adalah versi yang tercantum pada
+\texttt{pubspec.yaml} atau yang dimuat oleh halaman web.
+
+\begin{table}[H]
+\centering
+\caption{Tumpukan teknologi Z-Absen}
+\label{tab:teknologi}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.5cm} L{4.5cm} Y@{}}
+\toprule
+\textbf{Lapisan} & \textbf{Teknologi} & \textbf{Peran} \\
+\midrule
+Mobile UI & Flutter 3, Dart SDK \texttt{\^{}3.13.4}, Material 3 &
+Kerangka aplikasi, navigasi, formulir, tema burgundy \\
+Sesi lokal & \texttt{shared\_preferences} \texttt{\^{}2.5.6} &
+Menyimpan \texttt{userLogin}, pengaturan, dan preferensi \\
+Backend klien & \texttt{supabase\_flutter} \texttt{\^{}2.18.3} &
+Auth, query tabel, RPC, Storage, pemanggilan Edge Function \\
+Lokasi & \texttt{geolocator} \texttt{\^{}14.0.1},
+\texttt{flutter\_map} \texttt{\^{}8.3.2}, \texttt{latlong2} &
+GPS, perhitungan jarak, peta interaktif \\
+Wajah & \texttt{webview\_flutter} \texttt{\^{}4.14.1} dan
+\texttt{face-api.js} &
+Kamera, deteksi wajah, \textit{descriptor} 128 dimensi \\
+Berkas & \texttt{file\_picker} \texttt{\^{}13.4.0} &
+Lampiran cuti (surat dokter, dokumen pendukung) \\
+Izin perangkat & \texttt{permission\_handler} \texttt{\^{}12.0.1} &
+Izin kamera dan lokasi \\
+Media & \texttt{video\_player}, \texttt{media\_kit} &
+Video splash screen \\
+Dashboard & HTML5, CSS3, JavaScript vanilla, Bootstrap 5 &
+Tata letak dan komponen antarmuka admin \\
+Peta admin & Leaflet 1.9.4 &
+Pemilihan koordinat kantor \\
+Grafik & Chart.js &
+Tren kehadiran tujuh hari \\
+Ekspor & \texttt{xlsx-js-style} 1.2.0, JSZip 3.10.1 &
+Berkas Excel matriks dan paket ZIP media \\
+Notifikasi & SweetAlert2, FontAwesome &
+Dialog konfirmasi dan ikon \\
+Backend & Supabase (PostgreSQL, Auth, Storage, Edge Functions) &
+Basis data, autentikasi, berkas, fungsi serverless \\
+Otomasi & GitHub Actions, Node.js 20, Puppeteer, \texttt{pdf-lib}, Axios &
+Rekap gaji otomatis dan pengiriman PDF \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Struktur Basis Data}
+
+Skema awal didefinisikan pada \texttt{db/01\_starter\_schema.sql}, kemudian
+disempurnakan melalui migrasi di folder \texttt{supabase/migrations/}. Tabel
+\texttt{jadwal\_gajian} dan kolom \texttt{kantor.tipe\_absen\_ids} lahir dari
+migrasi tersebut. Tabel~\ref{tab:tabel-db} merangkum tabel utama yang dipakai
+aplikasi.
+
+\begin{table}[H]
+\centering
+\caption{Tabel utama pada basis data Z-Absen}
+\label{tab:tabel-db}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.4cm} L{4.3cm} Y@{}}
+\toprule
+\textbf{Tabel} & \textbf{Kolom kunci} & \textbf{Fungsi} \\
+\midrule
+\texttt{app\_settings} &
+\texttt{nama\_aplikasi}, \texttt{logo\_url}, \texttt{login\_subteks},
+\texttt{form\_judul}, \texttt{pengumuman}, \texttt{enable\_lokasi},
+\texttt{enable\_kamera} &
+Identitas dan kebijakan aplikasi yang dibaca splash screen, login, dan absen \\
+\texttt{kantor} &
+\texttt{nama}, \texttt{lat}, \texttt{lng}, \texttt{radius},
+\texttt{tipe\_absen\_ids} &
+Master cabang, koordinat, radius, dan tipe absen yang berlaku \\
+\texttt{users} &
+\texttt{nama}, \texttt{password}, \texttt{role}, \texttt{cabang},
+\texttt{unit}, \texttt{auth\_id}, \texttt{hari\_libur},
+\texttt{sisa\_cuti}, \texttt{face\_descriptor}, \texttt{foto\_wajah} &
+Profil karyawan, peran, kuota cuti, dan data wajah \\
+\texttt{master\_tipe\_absen} &
+\texttt{nama\_tipe}, \texttt{jam\_mulai}, \texttt{batas\_terlambat},
+\texttt{jam\_tutup}, \texttt{is\_checkout}, \texttt{is\_aktif} &
+Master shift dan jenis transaksi absensi \\
+\texttt{absensi} &
+\texttt{user\_id}, \texttt{tanggal}, \texttt{waktu}, \texttt{tipe\_absen},
+\texttt{lokasi}, \texttt{foto}, \texttt{status}, \texttt{status\_wajah},
+\texttt{menit\_terlambat}, \texttt{menit\_lembur} &
+Log transaksi kehadiran harian \\
+\texttt{cuti} &
+\texttt{user\_id}, \texttt{tanggal\_mulai}, \texttt{tanggal\_selesai},
+\texttt{alasan}, \texttt{durasi\_hari}, \texttt{data\_tambahan},
+\texttt{status\_pengajuan} &
+Pengajuan cuti/izin/sakit beserta jawaban formulir dinamis \\
+\texttt{master\_jenis\_cuti} &
+\texttt{nama\_cuti}, \texttt{is\_unlimited}, \texttt{batas\_hari},
+\texttt{siklus} &
+Jenis cuti, batas hari, dan siklus kuota \\
+\texttt{form\_cuti\_config} &
+\texttt{label}, \texttt{tipe}, \texttt{opsi}, \texttt{urutan}, \texttt{wajib},
+\texttt{struktur\_form} &
+Konfigurasi formulir cuti dinamis \\
+\texttt{jadwal\_gajian} &
+\texttt{karyawan\_id}, \texttt{tipe\_gajian}, \texttt{hari\_tanggal\_gajian} &
+Jadwal gajian per karyawan (mingguan, dwimingguan, bulanan) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Relasi utama yang terjaga adalah \texttt{users.id} sebagai kunci asing pada
+\texttt{absensi.user\_id}, \texttt{cuti.user\_id}, dan
+\texttt{jadwal\_gajian.karyawan\_id}. Kolom \texttt{users.auth\_id} menautkan
+profil ke \texttt{auth.users} milik Supabase. Sebagian relasi lain bersifat
+longgar: \texttt{users.cabang} menyimpan nama cabang sebagai teks, bukan kunci
+asing ke \texttt{kantor}; \texttt{absensi.tipe\_absen} menyimpan nama tipe
+sebagai teks; dan \texttt{kantor.tipe\_absen\_ids} menyimpan daftar ID dalam
+JSONB. Pola ini memudahkan impor data dan perubahan nama, tetapi membuka
+kemungkinan data yatim bila nama cabang atau tipe diubah tanpa penyesuaian.
+
+Skema awal juga menyertakan data contoh (seed): satu akun \texttt{Super Admin},
+beberapa kantor, beberapa karyawan, master tipe absen, dan transaksi absensi
+demo. Data ini memudahkan pengujian, tetapi harus diganti sebelum produksi.
+Akun bawaan dan kata sandi default dibahas pada Bab~\ref{ch:evaluasi}.
+
+\section{Alur Data Utama}
+
+\subsection{Pencatatan Absensi}
+
+Alur absensi di aplikasi mobile berjalan sebagai berikut:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Pengguna membuka tab \textbf{Absen}. Aplikasi membaca profil dari cache,
+        mengambil data kantor, mencocokkan cabang pengguna, lalu meminta posisi
+        GPS melalui \texttt{Geolocator}.
+  \item Jarak ke kantor dihitung dengan \texttt{Geolocator.distanceBetween}.
+        Tombol absen hanya membuka pilihan tipe bila jarak tidak melebihi
+        \texttt{kantor.radius}; jika di luar radius, muncul dialog informasi.
+  \item Pengguna memilih tipe absen. Pilihan dibatasi oleh riwayat hari itu:
+        absen masuk lebih dahulu, lalu istirahat/izin keluar, dan terakhir
+        absen pulang.
+  \item Dialog wajah memuat \texttt{face-api.js} di \texttt{WebView}. Wajah
+        dideteksi, diubah menjadi \textit{descriptor} 128 dimensi, lalu
+        dibandingkan dengan \texttt{users.face\_descriptor}. Jarak Euclidean
+        di bawah atau sama dengan $0{,}55$ ditandai sesuai; di atas ambang
+        ditandai dicurigai.
+  \item Foto selfie dikirim ke bucket \texttt{absensi-bucket}. URL publiknya
+        disimpan pada kolom \texttt{absensi.foto}.
+  \item Aplikasi menyisipkan baris ke tabel \texttt{absensi} berisi
+        \texttt{user\_id}, tanggal, waktu, tipe, lokasi (jarak dan nama kantor),
+        status, keterangan waktu, foto, dan \texttt{status\_wajah}.
+  \item Riwayat hari itu dimuat ulang. Dashboard web membaca tabel yang sama
+        untuk rekap harian.
+\end{enumerate}
+
+\subsection{Pengajuan Cuti, Izin, dan Sakit}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Halaman Izin memuat tiga sumber data secara paralel:
+        \texttt{form\_cuti\_config} (susunan field), \texttt{master\_jenis\_cuti}
+        (jenis dan batas), serta riwayat \texttt{cuti} milik pengguna.
+  \item Pengguna mengisi field. Field bertipe \texttt{file} diunggah ke Storage;
+        bila unggahan gagal, pengajuan dihentikan agar tidak ada data tanpa
+        lampiran.
+  \item Aplikasi memvalidasi urutan tanggal, menghitung durasi hari kerja
+        dengan mengecualikan \texttt{users.hari\_libur}, memeriksa bentrok
+        dengan pengajuan berstatus \textbf{Menunggu} atau \textbf{Disetujui},
+        dan membandingkan durasi dengan sisa kuota.
+  \item Data disimpan ke tabel \texttt{cuti} dengan status \textbf{Menunggu}
+        dan jawaban formulir tambahan pada kolom \texttt{data\_tambahan}.
+  \item Setelah data tersimpan, aplikasi memanggil Edge Function
+        \texttt{telegram-notif} secara \textit{fire-and-forget}. Kegagalan
+        notifikasi tidak membatalkan pengajuan.
+  \item HRD meninjau melalui dashboard, lalu mengubah
+        \texttt{status\_pengajuan}. Perubahan ini dibaca kembali oleh kalender
+        dan ringkasan kuota di mobile.
+\end{enumerate}
+
+\subsection{Rekap dan Penggajian}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item Dashboard web menghitung statistik harian dari tabel \texttt{users},
+        \texttt{absensi}, dan \texttt{cuti}, dengan filter cabang untuk akun HR.
+  \item Rekap per tanggal menampilkan jumlah hadir, tidak absen, dan cuti/izin.
+        Detail tanggal memuat transaksi per karyawan beserta foto.
+  \item Ekspor menyusun matriks: tanggal menjadi kolom, nama karyawan dan tipe
+        absen menjadi baris. Berkas \texttt{rekap\_absen.xlsx} dibuat di browser
+        dengan \texttt{xlsx-js-style}; bila pustaka gagal dimuat, sistem
+        memakai fallback CSV. Opsi media membungkus Excel dan foto ke dalam ZIP.
+  \item Cetak form gaji mingguan mengambil absensi dan cuti maksimal tujuh hari,
+        lalu merender \texttt{print-gaji.html} dengan CSS cetak.
+  \item Untuk otomasi, \texttt{jadwal\_gajian} menentukan periode tiap karyawan.
+        Workflow \texttt{payroll.yml} menjalankan
+        \texttt{scripts/generate-payroll.js}, merender halaman gaji dengan
+        Puppeteer, menggabungkan PDF dengan \texttt{pdf-lib}, lalu mengirimkannya
+        ke Telegram melalui \texttt{sendDocument}.
+\end{enumerate}
+
+\section{Peran dan Hak Akses}
+
+Pembagian peran diterapkan pada dua lapisan: tampilan (menu dan tombol yang
+muncul) dan query data (filter cabang serta pembatasan aksi). Tabel
+\ref{tab:peran} merangkum perilaku yang ditemukan pada kode.
+
+\begin{table}[H]
+\centering
+\caption{Peran pengguna dan hak akses pada Z-Absen}
+\label{tab:peran}
+\small
+\begin{tabularx}{\textwidth}{@{}L{2.4cm} L{3.2cm} Y@{}}
+\toprule
+\textbf{Peran} & \textbf{Cakupan data} & \textbf{Kemampuan utama} \\
+\midrule
+Karyawan &
+Data pribadi dan transaksi sendiri &
+Absen, pendaftaran/verifikasi wajah, pengajuan dan pembatalan cuti, kalender,
+profil, ubah kata sandi \\
+HR &
+Data pada cabang yang sama dengan akun HR &
+Dashboard, rekap absensi, data karyawan (tanpa menaikkan peran), rekap cuti,
+persetujuan cuti, ekspor, cetak gaji \\
+Super Admin &
+Seluruh cabang dan seluruh tabel &
+Semua kemampuan HR, kelola kantor, master tipe absen, master jenis cuti,
+form builder, pengaturan aplikasi, backup/restore, edit absensi, factory reset \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Pada dashboard web, \texttt{admin.js} membaca profil pengguna dari sesi Supabase,
+lalu memvalidasi ulang peran dan cabang ke tabel \texttt{users}. Bila data di
+\texttt{localStorage} berbeda dengan database, nilai dari database yang dipakai.
+Query untuk akun HR ditambahkan filter \texttt{.eq('cabang', myCabang)} pada
+tabel pengguna, absensi, dan cuti. Akun selain HR dan Super Admin diarahkan
+keluar dari panel admin.
+
+\section{Keamanan, Konfigurasi, dan Integrasi}
+
+\subsection{Autentikasi dan Otorisasi}
+
+Login mobile menerima nama pengguna dan kata sandi, lalu memanggil RPC
+\texttt{link\_my\_account} yang dideklarasikan \texttt{SECURITY DEFINER}. RPC
+ini mencocokkan baris pada tabel \texttt{users} dan menautkan
+\texttt{auth\_id} ke sesi Supabase Auth. Setelah itu aplikasi membuat atau
+memasuki akun Auth dengan email dummy berbasis nama, sehingga sesi, JWT, dan
+kebijakan RLS dapat digunakan. Dashboard web memakai alur serupa melalui
+\texttt{login.html}.
+
+Perlu dicatat bahwa kata sandi pada tabel \texttt{users} masih disimpan dan
+dibandingkan sebagai teks biasa. RPC \texttt{admin\_change\_password} memang
+memperbarui \texttt{auth.users.encrypted\_password} dengan \texttt{crypt} dan
+\texttt{gen\_salt('bf')}, tetapi kolom \texttt{users.password} tetap diisi nilai
+yang sama dalam bentuk terbuka. Ini adalah warisan desain web referensi dan
+menjadi salah satu rekomendasi utama pada Bab~\ref{ch:evaluasi}.
+
+\subsection{Row Level Security dan Storage}
+
+Skema starter mengaktifkan RLS pada tabel utama, lalu membuat kebijakan
+\texttt{Allow all} untuk \texttt{absensi}, \texttt{cuti}, \texttt{kantor},
+\texttt{master\_jenis\_cuti}, \texttt{form\_cuti\_config}, dan
+\texttt{master\_tipe\_absen}. Tabel \texttt{users} juga memiliki kebijakan
+select, insert, update, dan delete yang terbuka. Artinya, pembatasan data
+terutama dilakukan oleh logika aplikasi (filter cabang dan pengecekan peran),
+bukan oleh RLS yang ketat. Dokumen \texttt{DOKUMENTASI\_IT.md} menyebut RLS
+``sangat ketat'' dengan syarat \texttt{auth.role() = 'authenticated'}, sehingga
+terdapat ketidaksesuaian antara klaim dokumen dan isi skema yang dieksekusi.
+Temuan ini dicatat jujur pada Bab~\ref{ch:evaluasi}.
+
+Bucket \texttt{absensi-bucket} bersifat publik untuk baca, unggah, ubah, dan
+hapus. Foto absensi dapat diakses melalui URL publik yang disimpan pada kolom
+\texttt{absensi.foto}. Kemudahan ini membantu dashboard menampilkan bukti foto,
+tetapi berarti siapa pun yang memiliki URL dapat melihatnya. Untuk produksi,
+kebijakan bucket perlu dipersempit dan URL sebaiknya memakai \textit{signed
+URL} dengan masa berlaku.
+
+\subsection{ Penyimpanan Rahasia dan Integrasi}
+
+Token bot Telegram tidak disimpan di aplikasi mobile maupun di
+\texttt{config.js}. Aplikasi hanya mengirim pesan dan \texttt{chat\_id} ke Edge
+Function \texttt{telegram-notif}; fungsi di server membaca
+\texttt{TELEGRAM\_BOT\_TOKEN} dari Supabase Secrets. Workflow penggajian
+menyimpan \texttt{SUPABASE\_SERVICE\_ROLE\_KEY}, \texttt{TELEGRAM\_BOT\_TOKEN},
+dan \texttt{TELEGRAM\_CHANNEL\_ID} sebagai \textit{repository secrets} GitHub.
+Pola ini memisahkan kredensial sensitif dari kode klien.
+
+Konfigurasi lingkungan berbeda antara web dan mobile. Web membaca
+\texttt{SUPABASE\_URL} dan \texttt{SUPABASE\_ANON\_KEY} dari
+\texttt{window.ENV}/variabel lingkungan melalui \texttt{config.js}, dengan
+\texttt{ACTIVE\_ENVIRONMENT} untuk memilih mode \texttt{SELF\_HOSTED} atau
+\texttt{CLOUD}. Mobile menginisialisasi Supabase langsung pada
+\texttt{lib/main.dart} dengan URL dan \textit{anon key} proyek. \textit{Anon key}
+memang dirancang untuk klien, tetapi pemuatan konfigurasi sebaiknya tetap
+disatukan (misalnya melalui \texttt{--dart-define}) agar perpindahan lingkungan
+tidak memerlukan perubahan kode. Ketidaksesuaian ini juga dicatat sebagai bahan
+perbaikan.
+
+\subsection{Ringkasan Mekanisme Perlindungan}
+
+\begin{table}[H]
+\centering
+\caption{Mekanisme perlindungan data dan operasi}
+\label{tab:keamanan}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm} L{4.6cm} Y@{}}
+\toprule
+\textbf{Mekanisme} & \textbf{Diterapkan pada} & \textbf{Keterangan} \\
+\midrule
+Supabase Auth + JWT &
+Login mobile dan web &
+Sesi pengguna dan dasar klaim RLS \\
+\textit{Security definer} RPC &
+\texttt{link\_my\_account}, \texttt{admin\_change\_password} &
+Operasi lintas tabel dijalankan di database \\
+Pengecekan peran silang &
+\texttt{admin.js} &
+Peran dan cabang diverifikasi ulang ke tabel \texttt{users} \\
+Filter cabang &
+Query dashboard HR &
+Membatasi data ke cabang pengguna \\
+Validasi klien &
+Form absen, cuti, dan admin &
+Urutan tanggal, radius, kuota, field wajib \\
+Secret terpisah &
+Edge Function dan GitHub Actions &
+Token bot dan service role tidak masuk klien \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Dengan susunan ini, Z-Absen telah memiliki pemisahan komponen yang jelas dan
+alur data yang dapat ditelusuri. Kekuatan utamanya ada pada integrasi mobile,
+dashboard, dan otomasi dalam satu backend. Titik lemahnya terletak pada
+kebijakan RLS yang longgar, penyimpanan kata sandi, dan ketergantungan pada
+koneksi internet. Bab berikutnya membahas pengujian dan evaluasi atas temuan
+tersebut.

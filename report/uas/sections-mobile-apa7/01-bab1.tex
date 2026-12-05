@@ -1,0 +1,155 @@
+\chapter{IDE, MASALAH, DAN SOLUSI APLIKASI}
+
+\section{Latar Belakang dan Masalah}
+
+Zieda Bakery \& Cakes adalah usaha kuliner yang mempekerjakan beberapa kelompok
+staf operasional, yaitu staf gerai ritel, tim dapur produksi, dan tim pengantaran
+pesanan katering. Karyawan tidak selalu berada pada satu lokasi karena
+penempatan tersebar di beberapa cabang. Kondisi ini membuat administrasi
+kehadiran menjadi pekerjaan yang bercabang: setiap cabang memiliki catatan
+sendiri, sementara HRD membutuhkan satu laporan utuh untuk memantau disiplin,
+menghitung jam kerja, dan menyiapkan penggajian.
+
+Sebelum Z-Absen dikembangkan, Zieda Bakery menggunakan mesin sidik jari untuk
+mencatat kehadiran. Mesin tersebut memang mempercepat pencatatan dibandingkan
+buku absen manual dan memiliki akurasi identitas yang relatif baik. Namun,
+dalam praktiknya masih terdapat beberapa kendala yang tidak dapat diselesaikan
+hanya dengan mesin sidik jari. Rekap kehadiran memakan waktu karena data dari
+beberapa mesin harus dikumpulkan dan disusun ulang sebelum dapat dibaca sebagai
+laporan. Mesin sidik jari juga tidak memberikan bukti lokasi dan wajah secara
+langsung, sehingga praktik titip absen masih mungkin terjadi. Pencatatan jam
+kerja belum terhubung dengan aturan shift, padahal kebutuhan operasional
+mencakup shift pagi, siang, istirahat, izin keluar, dan absen pulang. Pengajuan
+cuti masih terpisah dari data kehadiran karena karyawan harus menghubungi kantor
+atau mengisi formulir kertas, sementara HRD harus mencocokkan pengajuan dengan
+kuota cuti dan jadwal kerja secara manual. Selain itu, karyawan tidak memiliki
+akses langsung ke riwayatnya sehingga untuk memastikan kehadiran sudah tercatat
+mereka harus bertanya kepada admin.
+
+Masalah-masalah tersebut penting karena kehadiran adalah data dasar bagi banyak
+keputusan operasional. Kesalahan rekap dapat berdampak pada ketidakadilan
+penilaian disiplin, kesalahan perhitungan upah, dan lemahnya audit internal.
+Oleh karena itu, diperlukan sebuah sistem yang tidak hanya mencatat kehadiran,
+tetapi juga memvalidasi siapa yang absen, di mana, kapan, dan dalam konteks
+shift apa. Sistem tersebut juga harus memberi karyawan kemudahan untuk mengurus
+cuti dan memeriksa rekam kehadirannya sendiri.
+
+Berdasarkan uraian tersebut, permasalahan yang ingin diselesaikan dalam proyek
+ini dapat dirumuskan sebagai berikut. Pertama, bagaimana merancang aplikasi
+presensi mobile yang dapat memvalidasi posisi karyawan terhadap radius kantor
+cabang. Kedua, bagaimana menambahkan verifikasi wajah agar kehadiran tidak mudah
+diwakilkan oleh orang lain. Ketiga, bagaimana menghubungkan absensi dengan tipe
+shift, pengajuan cuti atau izin, dan kalender kehadiran dalam satu alur yang
+mudah digunakan karyawan. Keempat, bagaimana menyediakan riwayat kehadiran dan
+pengelolaan profil yang dapat diakses langsung oleh karyawan.
+
+\section{Solusi Aplikasi}
+
+Z-Absen adalah aplikasi presensi karyawan berbasis mobile yang dibangun dengan
+Flutter dan terhubung ke Supabase sebagai backend terpusat. Aplikasi ini menjadi
+alat kerja karyawan di lapangan, mulai dari mencatat absen masuk, istirahat,
+izin keluar, absen pulang, mengajukan cuti, hingga memeriksa kalender kehadiran
+pribadi. Laporan ini secara sengaja dibatasi pada aplikasi mobile. Panel
+administrasi berbasis web tidak dibahas karena fokus penilaian berada pada
+aplikasi mobile yang digunakan karyawan. Dengan batas tersebut, solusi yang
+dijelaskan di sini mencakup pengalaman karyawan dari login sampai melihat
+riwayat kehadiran.
+
+Solusi yang ditawarkan tidak berhenti pada digitalisasi formulir. Setiap
+transaksi absensi melewati beberapa lapis validasi yang saling melengkapi.
+Validasi identitas dilakukan melalui login nama pengguna dan kata sandi, lalu
+diperkuat dengan pencocokan wajah pada saat absen. Validasi lokasi dilakukan
+dengan membandingkan koordinat GPS perangkat terhadap koordinat dan radius
+kantor cabang yang tersimpan pada tabel \texttt{kantor}. Validasi waktu dan tipe
+absen menggunakan master tipe absen serta urutan absensi harian, yaitu masuk,
+istirahat atau izin keluar, lalu pulang. Validasi pengajuan cuti mencakup
+formulir dinamis, perhitungan durasi hari kerja, pengecekan bentrok jadwal, dan
+pengecekan sisa kuota. Adapun verifikasi wajah menggunakan \texttt{face-api.js}
+dengan \textit{descriptor} 128 dimensi dan ambang jarak Euclidean 0,55.
+
+Pemetaan antara masalah dan solusi dapat ditelusuri langsung pada kode aplikasi.
+Bukti kehadiran fisik yang lemah dijawab oleh validasi radius kantor dan swafoto
+wajah pada \path{lib/absen_page.dart} serta \path{lib/face_capture_dialog.dart}.
+Pencegahan titip absen dilakukan melalui pencocokan \textit{descriptor} wajah
+128 dimensi dengan ambang 0,55 pada \path{lib/face_capture_dialog.dart}. Aturan
+shift yang sebelumnya tidak terhubung kini diwujudkan melalui pemilihan tipe
+absen berdasarkan riwayat hari itu pada \path{lib/absen_page.dart} dan tabel
+\texttt{master\_tipe\_absen}. Cuti yang semula terpisah dari kehadiran kini
+memiliki formulir dinamis, kuota, validasi bentrok, dan kalender melalui
+\path{lib/izin_page.dart} serta \path{lib/kalender_page.dart}. Riwayat yang
+semula tidak transparan kini dapat dilihat melalui riwayat absensi harian,
+kalender bulanan, dan profil mandiri pada \path{lib/absen_page.dart},
+\path{lib/kalender_page.dart}, dan \path{lib/profile_page.dart}.
+
+\section{Penyesuaian dari Rancangan Awal}
+
+Proposal UAS menjadi acuan ide dan cakupan fitur. Selama proses implementasi,
+beberapa keputusan teknis disesuaikan agar fitur dapat berjalan pada perangkat
+nyata. Penyesuaian tersebut tidak mengubah ide utama aplikasi, tetapi
+memperjelas cara fitur diwujudkan. Proposal menyebut library \textit{face.js}
+untuk deteksi wajah, sedangkan implementasi mobile menjalankan kamera di dalam
+\texttt{WebView} dan memuat \texttt{face-api.js} dengan model \textit{tiny face
+detector}, \textit{face landmark 68}, dan \textit{face recognition}. Hasilnya
+berupa \textit{descriptor} 128 dimensi yang disimpan pada kolom
+\texttt{users.face\_descriptor}. Formulir cuti juga dibuat dinamis. Alih-alih
+mengunci field pada kode, formulir dibaca dari tabel
+\texttt{form\_cuti\_config} sehingga susunan field, urutan, dan status wajib
+dapat diubah tanpa memperbarui aplikasi mobile.
+
+Verifikasi wajah pada implementasi ini menjadi penanda, bukan pemblokir. Status
+\texttt{Dicurigai (Tidak Sama)} tetap disimpan sebagai transaksi. Keputusan untuk
+memblokir atau menandai absensi diserahkan kepada kebijakan operasional, dan
+perilaku ini dicatat sebagai keterbatasan pada Bab~3. Pemisahan akses admin juga
+disesuaikan. Aplikasi mobile tidak memuat halaman admin native. Tombol
+\textbf{Admin} hanya membuka dashboard web di browser eksternal apabila
+alamatnya sudah dikonfigurasi. Sesuai ruang lingkup laporan, dashboard tersebut
+tidak dibahas. Setelah pengajuan cuti tersimpan, aplikasi mobile memanggil Edge
+Function \texttt{telegram-notif} untuk mengirim ringkasan ke grup HRD. Token bot
+tidak disimpan di aplikasi, melainkan pada secret Supabase.
+
+\section{Target Pengguna}
+
+Target utama Z-Absen adalah karyawan operasional Zieda Bakery \& Cakes yang
+bekerja di cabang dan memiliki jadwal shift. Staf gerai ritel bekerja pada jam
+operasional toko dan sering berpindah shift sehingga membutuhkan absen
+masuk/pulang, istirahat, izin keluar, validasi lokasi, dan riwayat harian. Tim
+dapur produksi bekerja di dapur dengan shift pagi atau siang sehingga
+memerlukan pemilihan tipe absen yang sesuai shift, pengajuan cuti, dan kalender.
+Tim pengantaran bekerja di luar gerai dan kembali ke kantor pada waktu tertentu
+sehingga membutuhkan absensi dari radius kantor, riwayat kehadiran, dan
+pembaruan profil. Karyawan baru yang baru mengenal aplikasi dan belum memiliki
+data wajah membutuhkan login sederhana, pendaftaran wajah, dan panduan
+penggunaan dasar. Adapun HRD dan manajemen menerima data dari sistem, tetapi
+tidak menggunakan aplikasi mobile sebagai alat kerja utama.
+
+\section{Manfaat dan Nilai Aplikasi}
+
+Z-Absen memberikan manfaat yang berbeda bagi setiap pihak. Bagi karyawan,
+proses absen menjadi lebih singkat, tidak perlu mengisi buku manual, dan riwayat
+kehadiran dapat dilihat sendiri. Pengajuan cuti juga dapat dilakukan tanpa
+formulir kertas. Bagi HRD, data kehadiran dilengkapi bukti lokasi, waktu, dan
+foto wajah sehingga pemeriksaan menjadi lebih mudah, dan pengajuan cuti masuk
+melalui satu alur yang sama dengan data kehadiran. Bagi manajemen, data
+kehadiran menjadi lebih seragam dan dapat diaudit, sehingga rekap yang
+dihasilkan dari data mobile dapat menjadi dasar perhitungan disiplin dan
+penggajian. Bagi tim IT, arsitektur serverless berbasis Supabase mengurangi
+kebutuhan mengelola server sendiri, sementara kode Flutter dan skema SQL
+memudahkan pemeliharaan.
+
+\section{Batasan Ruang Lingkup}
+
+Agar pembahasan laporan tetap terukur, ruang lingkup implementasi dibatasi.
+Laporan hanya membahas aplikasi mobile untuk karyawan, sedangkan dashboard web
+dan panel admin tidak termasuk dalam pembahasan. Pengambilan wajah hanya
+tersedia pada perangkat Android dan iOS karena memanfaatkan kamera melalui
+\texttt{WebView}; pada platform lain aplikasi menampilkan informasi bahwa kamera
+tidak tersedia. Absensi membutuhkan koneksi internet ke Supabase dan belum ada
+antrean offline yang menyimpan transaksi lalu menyinkronkannya kembali.
+Perhitungan keterlambatan dan lembur di aplikasi mobile juga belum membandingkan
+jam absen dengan batas shift karena nilai status saat ini diisi langsung sebagai
+\texttt{Hadir} dan \texttt{Tepat Waktu}. Hasil verifikasi wajah yang tidak cocok
+tidak memblokir absensi, sehingga status tersebut hanya menjadi penanda untuk
+ditinjau. Beberapa data contoh (seed) disediakan untuk pengujian, termasuk akun,
+kantor, tipe absen, dan absensi demo, dan data tersebut perlu diganti sebelum
+penggunaan produksi. Batasan-batasan ini dibahas kembali pada Bab~3 sebagai
+bahan evaluasi dan rencana perbaikan.
